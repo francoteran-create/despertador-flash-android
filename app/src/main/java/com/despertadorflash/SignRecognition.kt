@@ -1,0 +1,260 @@
+package com.despertadorflash
+
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+internal enum class SignLanguageId(val code: String) {
+    LSA("aed"), ASL("ase"), LSE("ssp"), BSL("bfi"), LIBRAS("bzs"), ISL("ins"), CSL("csl"), PERSONAL("und")
+}
+
+internal data class SignFrame(
+    val time: Long, val left: FloatArray?, val right: FloatArray?, val expression: FloatArray?
+) {
+    val hasHands get() = left != null || right != null
+}
+
+internal interface SignLanguagePackage {
+    val language: SignLanguageId
+    fun identify(windows: List<List<SignFrame>>): String?
+}
+
+/** Keeps the human anchor through short face occlusions without treating a hand-like shape as a signer. */
+internal class SignHumanAnchor {
+    private var faceSeenAt: Long? = null
+    fun accepts(faceVisible: Boolean, now: Long): Boolean {
+        if (faceVisible) faceSeenAt = now
+        val previous = faceSeenAt ?: return false
+        return now - previous in 0..450
+    }
+}
+
+/** Small, uncategorized vocabulary taught from voluntary motion samples in memory. */
+internal class PersonalSignPackage : SignLanguagePackage {
+    override val language = SignLanguageId.PERSONAL
+    private val templates = linkedMapOf<String, MutableList<List<SignFrame>>>()
+
+    fun labels() = templates.mapValues { it.value.size }.toMap()
+
+    fun teach(label: String, frames: List<SignFrame>): Boolean {
+        if (frames.size < 6 || frames.last().time - frames.first().time < 500 ||
+            frames.zipWithNext().any { (first, second) -> second.time - first.time > 450 } ||
+            frames.count { it.hasHands } < frames.size * .75) return false
+        if (label !in templates && templates.size >= maxLabels) return false
+        val entries = templates.getOrPut(label) { mutableListOf() }
+        if (entries.size == samplesRequired) entries.removeAt(0)
+        entries.add(resample(frames))
+        return true
+    }
+
+    override fun identify(windows: List<List<SignFrame>>): String? {
+        val eligible = templates.filterValues { it.size >= samplesRequired }
+        if (eligible.isEmpty()) return null
+        val candidates = windows.filter { it.size >= 6 && it.count(SignFrame::hasHands) >= it.size * .75 }
+            .map(::resample)
+        if (candidates.isEmpty()) return null
+        val ranking = eligible.map { (label, variants) ->
+            // Two independent examples must agree. A single close sample is insufficient.
+            label to candidates.minOf { window -> variants.map { distance(window, it) }.sorted()[1] }
+        }.sortedBy { it.second }
+        val best = ranking.first()
+        val runnerUp = ranking.getOrNull(1)?.second
+        return best.first.takeIf { best.second <= .18f && (runnerUp == null || runnerUp - best.second >= .065f) }
+    }
+
+    fun clear() = templates.clear()
+
+    companion object {
+        const val samplesRequired = 3
+        const val maxLabels = 10
+        private const val steps = 12
+
+        private fun resample(frames: List<SignFrame>): List<SignFrame> {
+            var index = 0
+            val first = frames.first().time
+            val duration = frames.last().time - first
+            return List(steps) { step ->
+                val target = first + duration * step / (steps - 1)
+                while (index < frames.lastIndex &&
+                    abs(frames[index + 1].time - target) < abs(frames[index].time - target)) index++
+                frames[index]
+            }
+        }
+
+        private fun distance(first: List<SignFrame>, second: List<SignFrame>): Float {
+            val observedMovement = movement(first)
+            val exampleMovement = movement(second)
+            if (exampleMovement > .15f && observedMovement < exampleMovement * .40f)
+                return Float.POSITIVE_INFINITY
+            if (exampleMovement < .08f && observedMovement > .22f)
+                return Float.POSITIVE_INFINITY
+            var previous = FloatArray(steps + 1) { Float.POSITIVE_INFINITY }
+            previous[0] = 0f
+            for (i in 1..steps) {
+                val row = FloatArray(steps + 1) { Float.POSITIVE_INFINITY }
+                for (j in maxOf(1, i - 3)..minOf(steps, i + 3)) {
+                    val cost = frameCost(first[i - 1], second[j - 1])
+                    row[j] = minOf(previous[j] + cost + .015f, row[j - 1] + cost + .015f, previous[j - 1] + cost)
+                }
+                previous = row
+            }
+            return previous[steps] / steps
+        }
+
+        private fun movement(frames: List<SignFrame>): Float {
+            fun extent(points: List<FloatArray>): Float {
+                val start = points.firstOrNull() ?: return 0f
+                return points.maxOf { handCost(start, it) }
+            }
+            return maxOf(extent(frames.mapNotNull { it.left }), extent(frames.mapNotNull { it.right }))
+        }
+
+        private fun frameCost(first: SignFrame, second: SignFrame): Float {
+            val activeSlots = (if (first.left != null || second.left != null) 1 else 0) +
+                (if (first.right != null || second.right != null) 1 else 0)
+            val motion = (handCost(first.left, second.left) + handCost(first.right, second.right)) /
+                activeSlots.coerceAtLeast(1)
+            val expression = if (first.expression != null && second.expression != null)
+                rms(first.expression, second.expression, 0, first.expression.size) * .10f else 0f
+            return motion + expression
+        }
+
+        private fun handCost(first: FloatArray?, second: FloatArray?): Float = when {
+            first == null && second == null -> 0f
+            first == null || second == null -> .8f
+            else -> rms(first, second, 0, 2) * .48f + rms(first, second, 2, first.size) * .52f
+        }
+
+        private fun rms(first: FloatArray, second: FloatArray, start: Int, end: Int): Float {
+            var squares = 0f
+            for (i in start until end) {
+                val difference = first[i] - second[i]
+                squares += difference * difference
+            }
+            return sqrt(squares / (end - start))
+        }
+    }
+}
+
+/** Held signs emit only once. Lowering both hands or signing a different label permits another token. */
+internal class SignReleaseGate {
+    private var last: String? = null
+    private var pending: String? = null
+    private var hits = 0
+    private var absentSince: Long? = null
+
+    fun hear(label: String?, hands: Boolean, now: Long): String? {
+        if (!hands) {
+            val absentAt = absentSince ?: now.also { absentSince = it }
+            if (now - absentAt >= 550) last = null
+        } else {
+            absentSince = null
+        }
+        if (!hands || label == null) {
+            pending = null
+            hits = 0
+            return null
+        }
+        if (label != pending) { pending = label; hits = 0 }
+        hits++
+        if (hits < 2 || label == last) return null
+        last = label
+        return label
+    }
+}
+
+internal enum class SignSampleResult { SAVED, INSUFFICIENT }
+internal enum class SignSamplePhase { PREPARE, RECORD }
+
+internal data class SignObservation(
+    val hands: Boolean, val token: String? = null, val phase: SignSamplePhase? = null,
+    val sampleResult: SignSampleResult? = null, val matched: Boolean? = null
+)
+
+internal class SignSession(additionalPackages: List<SignLanguagePackage> = emptyList()) {
+    private val personal = PersonalSignPackage()
+    val packages: List<SignLanguagePackage> = (listOf(personal) + additionalPackages).distinctBy { it.language }
+    private var selected = packages.first()
+    private val rolling = ArrayDeque<SignFrame>()
+    private var gate = SignReleaseGate()
+    private var lastAnalysis = Long.MIN_VALUE
+    private var sample: Sample? = null
+    private var generation = 0L
+
+    private data class Sample(val label: String, var started: Long? = null, val frames: MutableList<SignFrame> = mutableListOf())
+
+    @Synchronized fun canTeach(label: String) = label.isNotBlank() &&
+        (label in personal.labels() || personal.labels().size < PersonalSignPackage.maxLabels)
+
+    @Synchronized fun teach(label: String): Boolean {
+        if (sample != null || !canTeach(label)) return false
+        rolling.clear()
+        sample = Sample(label.trim())
+        return true
+    }
+
+    @Synchronized fun labels() = personal.labels()
+
+    @Synchronized fun select(language: SignLanguageId) {
+        selected = packages.firstOrNull { it.language == language } ?: return
+        resetSignal()
+    }
+
+    @Synchronized fun resetSignal(): Long {
+        generation++
+        rolling.clear()
+        sample = null
+        gate = SignReleaseGate()
+        lastAnalysis = Long.MIN_VALUE
+        return generation
+    }
+
+    @Synchronized fun clear() {
+        resetSignal()
+        personal.clear()
+    }
+
+    @Synchronized fun update(run: Long, frame: SignFrame): SignObservation? {
+        if (run != generation) return null
+        sample?.let { active ->
+            val started = active.started ?: frame.time.also { active.started = it }
+            if (frame.time - started < 650) return SignObservation(frame.hasHands, phase = SignSamplePhase.PREPARE)
+            active.frames.add(frame)
+            if (frame.time - started < 2000) return SignObservation(frame.hasHands, phase = SignSamplePhase.RECORD)
+            sample = null
+            val learned = personal.teach(active.label, active.frames)
+            return SignObservation(frame.hasHands, sampleResult = if (learned) SignSampleResult.SAVED else SignSampleResult.INSUFFICIENT)
+        }
+        if (rolling.lastOrNull()?.let { frame.time - it.time > 450 } == true) {
+            rolling.clear()
+        }
+        if (frame.hasHands) rolling.addLast(frame) else rolling.clear()
+        while (rolling.firstOrNull()?.let { frame.time - it.time > 1750 } == true) rolling.removeFirst()
+        if (!frame.hasHands) {
+            gate.hear(null, false, frame.time)
+            return SignObservation(false)
+        }
+        if (lastAnalysis != Long.MIN_VALUE && frame.time - lastAnalysis < 270) return SignObservation(true)
+        lastAnalysis = frame.time
+        val windows = listOf(900L, 1300L, 1700L).mapNotNull { duration ->
+            rolling.filter { frame.time - it.time <= duration }.takeIf {
+                it.isNotEmpty() && frame.time - it.first().time >= duration - 250
+            }
+        }
+        val label = selected.identify(windows)
+        val token = gate.hear(label, true, frame.time)
+        return SignObservation(true, token, matched = label != null)
+    }
+}
+
+internal class SignDraft {
+    private var previousToken: String? = null
+
+    fun append(draft: String, token: String): String {
+        val joinsLetters = previousToken?.let { it.length == 1 && draft.endsWith(it) } == true && token.length == 1
+        previousToken = token
+        val separator = if (draft.isEmpty() || draft.last().isWhitespace() || joinsLetters) "" else " "
+        return (draft + separator + token).take(4000)
+    }
+
+    fun edited() { previousToken = null }
+}

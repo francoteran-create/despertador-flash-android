@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, aurora-sense-precision-2026-11-10]
   pull_request:
-    branches: [main, aurora-sense-precision-2026-11-10, aurora-4.34-compose-pilot, aurora-4.35-neon-experience, aurora-4.36-slim-neon, aurora-4.37-global-clean-neon, aurora-4.38-neon-juegos, aurora-4.39-gaming, aurora-4.40-truco-legibilidad, aurora-4.41-sound-intelligence]
+    branches: [main, aurora-sense-precision-2026-11-10, aurora-4.34-compose-pilot, aurora-4.35-neon-experience, aurora-4.36-slim-neon, aurora-4.37-global-clean-neon, aurora-4.38-neon-juegos, aurora-4.39-gaming, aurora-4.40-truco-legibilidad, aurora-4.41-sound-intelligence, aurora-4.42-audio-y-juegos]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -39,6 +39,8 @@ jobs:
             https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite \
             --output app/src/main/assets/yamnet.tflite
           test "$(wc -c < app/src/main/assets/yamnet.tflite)" -gt 1000000
+      - name: Preparar detector visual local con hash fijado
+        run: bash scripts/prepare_sign_model.sh
       - name: Ejecutar pruebas Python
         run: |
           set -o pipefail
@@ -56,8 +58,8 @@ jobs:
           python3 scripts/build_delivery.py --branch "$AURORA_BRANCH"
       - uses: actions/upload-artifact@v4
         with:
-          name: AURORA-4.42-AUDIO-Y-JUEGOS-ARM64
-          path: dist/AURORA_4_42_AUDIO_Y_JUEGOS_ARM64.zip
+          name: AURORA-4.43-SIGN-INTELLIGENCE-ARM64
+          path: dist/AURORA_4_43_SIGN_INTELLIGENCE_ARM64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30

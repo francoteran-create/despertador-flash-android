@@ -27,7 +27,7 @@ from reportlab.platypus import (
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/"dist"
 REPO="francoteran-create/despertador-flash-android"
-BASE_BRANCH="aurora-4.41-sound-intelligence"
+BASE_BRANCH="aurora-4.42-audio-y-juegos"
 BASE_APK_BYTES=143562983
 AUDITED_BRANCH="aurora-sense-precision-2026-11-10"
 
@@ -58,7 +58,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
         paragraph("AURORA | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.42 · Captura experimental, Tatetí y Viborita",small),
+        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.43 · Señas experimentales offline",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -91,14 +91,20 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     story.append(table)
     current_bytes = apk.stat().st_size
     reduction = (1 - current_bytes / BASE_APK_BYTES) * 100
-    delta = current_bytes - 99_493_954
-    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de la APK 4.41 publicada: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
+    delta = current_bytes - 99_520_594
+    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de la APK 4.42 publicada: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
     add("Derivados WebP de 720 × 900, calidad 94 con conversión Sharp YUV. Los 32 originales de 1080 × 1350 quedan en el commit base db8ed5d. Comparación digital a 432 × 540 sobre el contenido: PSNR mínimo 34,27 dB y mediana 36,17 dB.")
     add("R8 y resource shrinking se evaluaron por composición. DEX, tabla y recursos sumaban cerca de 13,5 MB antes del piloto, mientras que las bibliotecas nativas ocupaban 69,6 MB. La entrega conserva el empaquetado probado de los motores. Se requiere validación Android de JNI, traducción, OCR y audio antes de activar shrinking.")
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
     add("Pendiente ejecutar las pruebas instrumentadas y validar el perfil, TalkBack y el hardware en Samsung Galaxy S9+ con Android 10.")
     head("2 | YA IMPLEMENTADO Y COMPILADO")
+    item("SEÑAS 4.43", "CameraX frontal o trasera y MediaPipe Holistic con inferencia local. Detecta ambas manos, ancla el movimiento al torso y añade un conjunto reducido de expresiones cuando están disponibles. El usuario enseña tres muestras por etiqueta. El reconocedor de secuencias rechaza coincidencias débiles o ambiguas, y una seña mantenida no se vuelve a agregar.")
+    item("COMUNICACIÓN", "Texto grande y editable, lectura mediante una voz Android instalada que no requiere red, copiar, compartir texto con confirmación voluntaria, borrar y vista horizontal. Se detiene la cámara al salir u ocultar la actividad. Las muestras quedan en memoria durante la pantalla. No se guardan imágenes ni videos.")
+    item("MODELOS Y LICENCIAS", "MediaPipe Holistic oficial de 13.683.609 bytes, FP16, con licencia de pesos Apache-2.0 publicada por LiteRT y código Apache-2.0. Los datos de entrenamiento del detector no se redistribuyen y su inventario público es parcial. No se encontró un paquete lingüístico de signos o frases con licencia y procedencia suficientes para incluirlo. Único modo disponible: señas aisladas y letras enseñadas por la persona, sin atribuirlas a una lengua.")
+    add("El código de MediaPipe Tasks 1.2.2 en esta APK usa su registrador inerte en lugar del cliente de telemetría. El modelo, los binarios JNI y el motor YAMNet se conservan. Siguen pendientes la prueba de modo avión en Android, latencia y FPS en Galaxy S9+, memoria y batería en uso sostenido, y evaluación lingüística con firmantes independientes.")
+    add("En host x86-64, dos fotos de personas repetidas como 24 fotogramas cada una pasaron el filtro humano. El control negativo de 24 fotogramas fue descartado. Medianas del detector en personas de 22,0 y 21,9 ms; pico RSS del proceso Python de 322,2 MiB. Los ensayos de secuencias, ausencia y no repetición usaron puntos sintéticos. No se midió precisión con señas reales ni latencia, FPS, batería o memoria en un teléfono.")
+    add("La detección de puntos, el reconocimiento personal, el deletreo enseñado y la traducción de frases se distinguen en docs/senas-4.43.md, con fuentes, licencias y alternativas temporales.")
     item("CAPTURA 4.42", "El botón de altavoz alterna la fuente VOICE_COMMUNICATION con salida de comunicación por altavoz. Usa setCommunicationDevice en Android 12 y posteriores y speakerphone en Android 10 y 11. Reinicia el micrófono dentro de la sesión, entrega PCM sólo a YAMNet y libera efectos, grabador y modo al terminar. Admite PCM de 16 bits cuando la fuente no abre en flotante.")
     item("LABORATORIO 4.42", "Cambia fuente, ganancia automática, supresión de ruido y micrófono preferido si Android lo permite. Informa fuente activa, entrada real, micrófonos expuestos y salida de comunicación. Registra distancia ingresada, RMS, pico, clipping y confirmaciones de la etiqueta en tablas de sesión sin audio.")
     item("TATETÍ", "Partidas en tablero 3×3 neón, de a dos o contra IA fácil, media e imposible. Minimax en la última, marcador local y animación de victoria y empate.")
@@ -297,7 +303,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         "preparacion comercial 20%. Validar en dispositivos reales.")
     head("5 | PRUEBA SIGUIENTE EN GALAXY S9+")
     for line in [
-        "Instalar AURORA 4.42 BETA ARM64. Si Android rechaza la actualización por firma, exportar ajustes antes de desinstalar la beta anterior; no tocar la estable.",
+        "Instalar AURORA 4.43 BETA ARM64. Si Android rechaza la actualización por firma, exportar ajustes antes de desinstalar la beta anterior; no tocar la estable.",
         "COMUNICAR > SENTIR LA MUSICA: autorizar microfono; "
         "probar música con graves cercanos y vibración.",
         "MUSICA: elegir SUAVE, MEDIO y FUERTE; verificar "
@@ -444,13 +450,13 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         canvas.line(18*mm,14*mm,w-18*mm,14*mm)
         canvas.setFont("Helvetica",7)
         canvas.setFillColor(grey)
-        canvas.drawString(18*mm,10*mm,"AURORA - 4.42 BETA - Proyecto Cero")
+        canvas.drawString(18*mm,10*mm,"AURORA - 4.43 BETA - Proyecto Cero")
         canvas.drawRightString(w-18*mm,10*mm,"Página "+str(pdf.page))
         canvas.restoreState()
     doc=SimpleDocTemplate(
         str(path),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=17*mm,bottomMargin=20*mm,
-        title="AURORA MASTER 4.42 - Estado, compilado y planificación")
+        title="AURORA MASTER 4.43 - Estado, compilado y planificación")
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
 
 def test_evidence() -> str:
@@ -480,7 +486,7 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.42-audio-y-juegos-beta":
+    if not version or version[1] != "4.43-sign-intelligence-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
@@ -489,6 +495,14 @@ def main():
         dex_files = [apk.read(name) for name in apk.namelist() if re.fullmatch(r"classes[0-9]*\.dex", name)]
         if not dex_files or any(b"Lcom/despertadorflash/Truco" in dex for dex in dex_files):
             raise RuntimeError("La APK activa debe excluir las clases de Truco")
+        model = apk.getinfo("assets/sign/holistic_landmarker.task")
+        model_digest = "e2dab61191e2dcd0a15f943d8e3ed1dce13c82dfa597b9dd39f562975a50c3f8"
+        if model.compress_type != 0 or hashlib.sha256(apk.read(model)).hexdigest() != model_digest:
+            raise RuntimeError("Modelo de señas ausente, comprimido o distinto del artefacto auditado")
+        if any(b"Lcom/google/mediapipe/tasks/core/logging/RemoteLoggingClient;" in dex for dex in dex_files):
+            raise RuntimeError("La APK incluye el cliente remoto de MediaPipe")
+        apk.getinfo("assets/sign/APACHE-2.0.txt")
+        apk.getinfo("assets/sign/NOTICE.txt")
         for engine in (b"TatetiBoard", b"SnakeGame", b"NeonBlocks"):
             symbol = b"Lcom/despertadorflash/" + engine + b";"
             if not any(symbol in dex for dex in dex_files):
@@ -522,11 +536,11 @@ def main():
     evidence = test_evidence()
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "AURORA_4_42_AUDIO_Y_JUEGOS_ARM64.zip"
-    apk_name = "AURORA_4_42_ARM64.apk"
+    target = OUT / "AURORA_4_43_SIGN_INTELLIGENCE_ARM64.zip"
+    apk_name = "AURORA_4_43_ARM64.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
-        pdf = staging / "AURORA_4_42_MASTER.pdf"
+        pdf = staging / "AURORA_4_43_MASTER.pdf"
         create_master(pdf, commit, branch, version[1], built[0], evidence)
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")

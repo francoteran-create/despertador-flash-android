@@ -7,7 +7,7 @@ apk=${apks[0]}
 tools="${ANDROID_HOME:?Definí ANDROID_HOME}/build-tools/35.0.0"
 badging=$("$tools/aapt" dump badging "$apk")
 grep -F "package: name='com.despertadorflash.beta427'" <<< "$badging"
-grep -F "application-label:'AURORA 4.42 BETA'" <<< "$badging"
+grep -F "application-label:'AURORA 4.43 BETA'" <<< "$badging"
 grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
 grep -Fx "sdkVersion:'24'" <<< "$badging"
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
@@ -19,4 +19,5 @@ done
 "$tools/apksigner" verify --verbose "$apk"
 entries=$(unzip -Z1 "$apk")
 grep -Fx "assets/yamnet.tflite" <<< "$entries"
+grep -Fx "assets/sign/holistic_landmarker.task" <<< "$entries"
 sha256sum "$apk"

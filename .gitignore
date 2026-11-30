@@ -5,3 +5,5 @@ local.properties
 dist/
 __pycache__/
 app/src/main/assets/yamnet.tflite
+
+app/src/main/assets/sign/holistic_landmarker.task
