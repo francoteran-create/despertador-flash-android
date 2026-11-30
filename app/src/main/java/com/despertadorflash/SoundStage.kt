@@ -182,18 +182,23 @@ private fun ExperimentalSpeakerControl(active: Boolean, modifier: Modifier = Mod
         .toggleable(value = active, role = Role.Switch, onValueChange = { change() })
         .semantics { contentDescription = label; stateDescription = state },
         contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(24.dp)) {
-            val unit = size.width / 24
-            val cone = Path().apply {
-                moveTo(2 * unit, 9 * unit); lineTo(7 * unit, 9 * unit); lineTo(13 * unit, 4 * unit)
-                lineTo(13 * unit, 20 * unit); lineTo(7 * unit, 15 * unit); lineTo(2 * unit, 15 * unit); close()
-            }
-            drawPath(cone, tint)
-            drawArc(tint, -55f, 110f, false, Offset(10 * unit, 6 * unit),
-                androidx.compose.ui.geometry.Size(11 * unit, 12 * unit), style = Stroke(1.7f * unit))
-            drawArc(tint, -46f, 92f, false, Offset(10 * unit, 2 * unit),
-                androidx.compose.ui.geometry.Size(15 * unit, 20 * unit), style = Stroke(1.7f * unit))
+        NeonSpeakerIcon(tint, Modifier.size(24.dp))
+    }
+}
+
+@Composable
+internal fun NeonSpeakerIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val unit = size.width / 24
+        val cone = Path().apply {
+            moveTo(2 * unit, 9 * unit); lineTo(7 * unit, 9 * unit); lineTo(13 * unit, 4 * unit)
+            lineTo(13 * unit, 20 * unit); lineTo(7 * unit, 15 * unit); lineTo(2 * unit, 15 * unit); close()
         }
+        drawPath(cone, tint)
+        drawArc(tint, -55f, 110f, false, Offset(10 * unit, 6 * unit),
+            androidx.compose.ui.geometry.Size(11 * unit, 12 * unit), style = Stroke(1.7f * unit))
+        drawArc(tint, -46f, 92f, false, Offset(10 * unit, 2 * unit),
+            androidx.compose.ui.geometry.Size(15 * unit, 20 * unit), style = Stroke(1.7f * unit))
     }
 }
 

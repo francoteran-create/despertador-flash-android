@@ -1,0 +1,47 @@
+package com.despertadorflash
+
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
+import com.google.mediapipe.tasks.vision.holisticlandmarker.HolisticLandmarkerResult
+import kotlin.math.hypot
+
+private val expressionFeatures = listOf("browInnerUp", "browDownLeft", "browDownRight", "eyeBlinkLeft",
+    "eyeBlinkRight", "jawOpen", "mouthPucker", "mouthSmileLeft", "mouthSmileRight")
+
+internal fun HolisticLandmarkerResult.signFrame(time: Long, aspect: Float): SignFrame {
+    val pose = poseLandmarks()
+    val shoulderA = pose.getOrNull(11)
+    val shoulderB = pose.getOrNull(12)
+    if (shoulderA == null || shoulderB == null ||
+        shoulderA.visibility().orElse(.0f) < .5f || shoulderB.visibility().orElse(.0f) < .5f) {
+        return SignFrame(time, null, null, null)
+    }
+    val torsoX = (shoulderA.x() + shoulderB.x()) * .5f
+    val torsoY = (shoulderA.y() + shoulderB.y()) * .5f
+    val width = hypot((shoulderA.x() - shoulderB.x()) * aspect, shoulderA.y() - shoulderB.y())
+    if (!width.isFinite() || width < .055f) return SignFrame(time, null, null, null)
+    val expressions = faceBlendshapes().orElse(emptyList()).associate { it.categoryName() to it.score() }
+    val expression = if (expressions.keys.containsAll(expressionFeatures))
+        FloatArray(expressionFeatures.size) { expressions.getValue(expressionFeatures[it]) } else null
+
+    fun features(hand: List<NormalizedLandmark>): FloatArray? {
+        if (hand.size != 21 || hand.any { !it.x().isFinite() || !it.y().isFinite() || !it.z().isFinite() }) return null
+        val wrist = hand[0]
+        if (wrist.x() !in 0f..1f || wrist.y() !in 0f..1f) return null
+        val knuckle = hand[9]
+        val scale = hypot((knuckle.x() - wrist.x()) * aspect, knuckle.y() - wrist.y())
+        if (scale < .018f) return null
+        val values = FloatArray(2 + 20 * 3)
+        values[0] = ((wrist.x() - torsoX) * aspect / width).coerceIn(-3f, 3f)
+        values[1] = ((wrist.y() - torsoY) / width).coerceIn(-3f, 3f)
+        for (index in 1..20) {
+            val point = hand[index]
+            val base = 2 + (index - 1) * 3
+            values[base] = (((point.x() - wrist.x()) * aspect) / scale).coerceIn(-3f, 3f)
+            values[base + 1] = ((point.y() - wrist.y()) / scale).coerceIn(-3f, 3f)
+            values[base + 2] = ((point.z() - wrist.z()) * aspect * .5f / scale).coerceIn(-3f, 3f)
+        }
+        return values
+    }
+
+    return SignFrame(time, features(leftHandLandmarks()), features(rightHandLandmarks()), expression)
+}
