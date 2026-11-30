@@ -111,4 +111,24 @@ class TrucoRulesTest {
             assertNotNull("Sin término: $level $seed", match.matchWinner)
         }
     }
+
+    @Test fun lastCallsAreSeparateAndEnvidoTotalsAreOnlyRevealedWhenAccepted() {
+        val deal = TrucoMatch(15, false, kotlin.random.Random(11))
+        val human = deal.view(Seat.HUMAN)
+        val rival = deal.view(Seat.CPU)
+        assertTrue(deal.call(Seat.HUMAN, Call.ENVIDO))
+        assertEquals(mapOf(Seat.HUMAN to Call.ENVIDO), deal.view(Seat.HUMAN).lastCalls)
+        assertNull(deal.view(Seat.HUMAN).tantos)
+        assertTrue(deal.call(Seat.CPU, Call.WANT))
+        val accepted = deal.view(Seat.HUMAN)
+        assertEquals(mapOf(Seat.HUMAN to Call.ENVIDO, Seat.CPU to Call.WANT), accepted.lastCalls)
+        assertEquals(ToldTantos(envido(human.original), envido(rival.original), false), accepted.tantos)
+        assertTrue(deal.call(Seat.HUMAN, Call.FOLD))
+        assertTrue(deal.nextHand())
+        assertTrue(deal.view(Seat.HUMAN).lastCalls.isEmpty())
+        assertNull(deal.view(Seat.HUMAN).tantos)
+        assertTrue(deal.call(Seat.CPU, Call.REAL))
+        assertTrue(deal.call(Seat.HUMAN, Call.REFUSE))
+        assertNull(deal.view(Seat.HUMAN).tantos)
+    }
 }

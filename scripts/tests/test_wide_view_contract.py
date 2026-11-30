@@ -30,7 +30,7 @@ class WideViewContract(unittest.TestCase):
   self.assertIn('RotatePhoneIconView rotate=new RotatePhoneIconView(this)',self.sense)
   self.assertNotIn('DETENER Y GUARDAR',wide)
  def test_live_pcm_frequencies_not_classifier_scores(self):
-  self.assertIn('LiveAudioSpectrum.fromPcm(data.getBuffer())',self.sense)
+  self.assertIn('LiveAudioSpectrum.fromPcm(capture.pcm())',self.sense)
   self.assertIn('wideSpectrum.setSpectrum(spectrum)',self.sense)
   self.assertIn('spectrum.level>=.70f',self.sense)
   self.assertNotIn('new AudioRecord(',self.spectrum)

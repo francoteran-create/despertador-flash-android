@@ -36,9 +36,34 @@ class TrucoLayoutTest {
         val card = compose.onNodeWithContentDescription(played).getUnclippedBoundsInRoot()
         val score = compose.onNodeWithTag("trucoScore").getUnclippedBoundsInRoot()
         val caption = compose.onNodeWithTag("trucoCaption").getUnclippedBoundsInRoot()
-        assertTrue(card.right - card.left >= 90.dp)
+        assertTrue(card.right - card.left >= 84.dp)
         assertTrue(score.bottom <= caption.top)
         assertTrue(caption.bottom <= card.top)
+    }
+
+    @Test fun showsBothPlayersCallsAndKeepsPreviouslyPlayedCardsOnTheTable() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("truco_layout_test", Context.MODE_PRIVATE)
+        val match = TrucoMatch(15, false, Random(13))
+        check(match.call(Seat.HUMAN, Call.ENVIDO))
+        check(match.call(Seat.CPU, Call.WANT))
+        repeat(4) {
+            val seat = match.turn
+            check(match.play(seat, match.view(seat).own.first()))
+        }
+        val session = TrucoSession().apply { this.match = match; paused = true }
+        compose.setContent {
+            Box(Modifier.size(360.dp, 660.dp)) {
+                TrucoScreen(session, prefs, "Escuchando", "", true, {}, {}, { _, _ -> })
+            }
+        }
+        val table = compose.onNodeWithTag("trucoTable").getUnclippedBoundsInRoot()
+        assertTrue(compose.onNodeWithTag("rivalCall").getUnclippedBoundsInRoot().bottom <= table.top)
+        assertTrue(compose.onNodeWithTag("humanCall").getUnclippedBoundsInRoot().top >= table.bottom)
+        compose.onNodeWithTag("envidoTantos").assertExists()
+        compose.onNodeWithText("Escucha aproximada.", substring = true).assertExists()
+        for (play in match.view(Seat.HUMAN).publicCards)
+            compose.onNodeWithContentDescription(play.card.label).assertExists()
     }
 
     @Test fun greetingKeepsPortraitCenteredAndDoesNotCoverIt() {

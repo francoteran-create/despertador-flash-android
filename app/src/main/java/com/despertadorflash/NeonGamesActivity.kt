@@ -110,7 +110,8 @@ class NeonGamesActivity : ComponentActivity() {
     private val events = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             AuroraSoundMonitorService.KEY_GAME_ACTIVE, AuroraSoundMonitorService.KEY_ACTIVE,
-            AuroraSoundMonitorService.KEY_ERROR, AuroraSoundMonitorService.KEY_GAME_LAST -> updateMicrophone()
+            AuroraSoundMonitorService.KEY_ERROR, AuroraSoundMonitorService.KEY_GAME_LAST,
+            AuroraSoundMonitorService.KEY_GAME_TEXT -> updateMicrophone()
         }
     }
 
@@ -277,7 +278,7 @@ class NeonGamesActivity : ComponentActivity() {
             attached = false
             detected = ""
         } else if (settings.getLong(AuroraSoundMonitorService.KEY_GAME_LAST, 0L) >= requestedAt) {
-            detected = settings.getString(AuroraSoundMonitorService.KEY_LAST, "").orEmpty()
+            detected = settings.getString(AuroraSoundMonitorService.KEY_GAME_TEXT, "").orEmpty()
         }
     }
 
@@ -404,6 +405,7 @@ private fun GameDetails(score: Int, next: BlockShape, record: Int, playerName: S
     Text(detected.ifBlank { microphone }, color = if (detected.isEmpty()) Color(0xFFC6CBD2) else yellow,
         style = MaterialTheme.typography.labelMedium, maxLines = 2,
         modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp).semantics { liveRegion = LiveRegionMode.Polite })
+    if (listening) SoundApproximationNotice(inGame = true)
 }
 
 @Composable

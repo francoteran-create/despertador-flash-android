@@ -110,7 +110,7 @@ private val stageColors = darkColorScheme(
 private val secondaries = linkedMapOf(
     "history" to "Historial de sonidos", "sensitivity" to "Sensibilidad",
     "alerts" to "Configuración de alertas", "vibration" to "Vibración", "flash" to "Flash",
-    "diagnostic" to "Diagnóstico", "records" to "Registros guardados", "preferences" to "Preferencias",
+    "diagnostic" to "Diagnóstico", "lab" to "Laboratorio y enseñar un sonido", "records" to "Registros guardados", "preferences" to "Preferencias",
     "assist" to "Asistente de fotos y sonidos", "voice" to "Transcripción y traducción",
     "spectrum" to "Espectro e intensidad", "rotate" to "Cambiar orientación"
 )
@@ -151,13 +151,28 @@ internal fun SoundStageScreen(
                             Box(Modifier.weight(1f)) { StageControl(false, active) { action("stop") } }
                         }
                     }
-                    Box(Modifier.align(Alignment.End)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        SoundApproximationNotice(Modifier.weight(1f).padding(end = 8.dp))
                         NeonOverflow("Opciones de sonidos", secondaries, action)
                     }
                 }
             }
         }
     }
+}
+
+internal const val SOUND_APPROXIMATION_WARNING =
+    "El reconocimiento de sonidos es aproximado y puede cometer errores. No confíes exclusivamente en AURORA para tu seguridad o situaciones de emergencia."
+
+@Composable
+internal fun SoundApproximationNotice(modifier: Modifier = Modifier, inGame: Boolean = false) {
+    Text(
+        if (inGame) "Escucha aproximada. No dependas de AURORA para emergencias."
+        else SOUND_APPROXIMATION_WARNING,
+        modifier = modifier,
+        color = Color(0xFFD0CDCF),
+        style = MaterialTheme.typography.labelSmall
+    )
 }
 
 @Composable

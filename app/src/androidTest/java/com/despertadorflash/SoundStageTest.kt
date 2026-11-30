@@ -31,11 +31,11 @@ class SoundStageTest {
         val actions = mutableListOf<String>()
         val wave = mutableStateOf(FloatArray(48))
         compose.setContent { SoundStageScreen(false, "", "", emptyList(), wave, false) { actions += it } }
-        listOf("Historial de sonidos", "Sensibilidad", "Preferencias").forEach { title ->
+        listOf("Historial de sonidos", "Sensibilidad", "Preferencias", "Laboratorio y enseñar un sonido").forEach { title ->
             compose.onNodeWithContentDescription("Opciones de sonidos").performClick()
             compose.onNodeWithText(title).performScrollTo().performClick()
         }
-        compose.runOnIdle { assertEquals(listOf("history", "sensitivity", "preferences"), actions) }
+        compose.runOnIdle { assertEquals(listOf("history", "sensitivity", "preferences", "lab"), actions) }
     }
 
     @Test fun possibleHypothesesDoNotDisplayAsHigherConfidence() {
@@ -45,5 +45,12 @@ class SoundStageTest {
         compose.onNodeWithText("Detección probable · IA 90/100").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { reading.value = reading.value.copy(accepted = true) }
         compose.onNodeWithText("Mayor confianza · IA 90/100").assertIsDisplayed()
+    }
+
+    @Test fun theApproximationWarningRemainsVisibleWithTheMicrophoneOff() {
+        val wave = mutableStateOf(FloatArray(48))
+        compose.setContent { SoundStageScreen(false, "", "", emptyList(), wave, false) {} }
+        compose.onNodeWithText("El reconocimiento de sonidos es aproximado y puede cometer errores.",
+            substring = true).assertIsDisplayed()
     }
 }
