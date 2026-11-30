@@ -27,7 +27,7 @@ from reportlab.platypus import (
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/"dist"
 REPO="francoteran-create/despertador-flash-android"
-BASE_BRANCH="aurora-4.40-truco-legibilidad"
+BASE_BRANCH="aurora-4.41-sound-intelligence"
 BASE_APK_BYTES=143562983
 AUDITED_BRANCH="aurora-sense-precision-2026-11-10"
 
@@ -58,7 +58,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
         paragraph("AURORA | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.41 · Truco y reconocimiento de sonidos",small),
+        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.42 · Captura experimental, Tatetí y Viborita",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -91,28 +91,34 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     story.append(table)
     current_bytes = apk.stat().st_size
     reduction = (1 - current_bytes / BASE_APK_BYTES) * 100
-    delta = current_bytes - 99_412_010
-    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de 4.40 local: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
+    delta = current_bytes - 99_493_954
+    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de la APK 4.41 publicada: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
     add("Derivados WebP de 720 × 900, calidad 94 con conversión Sharp YUV. Los 32 originales de 1080 × 1350 quedan en el commit base db8ed5d. Comparación digital a 432 × 540 sobre el contenido: PSNR mínimo 34,27 dB y mediana 36,17 dB.")
     add("R8 y resource shrinking se evaluaron por composición. DEX, tabla y recursos sumaban cerca de 13,5 MB antes del piloto, mientras que las bibliotecas nativas ocupaban 69,6 MB. La entrega conserva el empaquetado probado de los motores. Se requiere validación Android de JNI, traducción, OCR y audio antes de activar shrinking.")
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
     add("Pendiente ejecutar las pruebas instrumentadas y validar el perfil, TalkBack y el hardware en Samsung Galaxy S9+ con Android 10.")
     head("2 | YA IMPLEMENTADO Y COMPILADO")
-    item("TRUCO 4.41", "Cantada del rival arriba en magenta y cantada del usuario abajo en cian. Tantos de envido a 39 sp después de aceptarlo. La mesa conserva todas las cartas jugadas de la mano. La picardía, los faroles y la voz local mantienen su lógica.")
-    item("SONIDOS 4.41", "Una sola captura de bloques completos PCM flotante, mono, 16 kHz y marcas por número de muestras. Lectura de las 521 clases, distinción entre voces y eventos simultáneos, umbrales por categoría y advertencia fija en Escuchar sonidos y durante la escucha en ambos juegos.")
+    item("CAPTURA 4.42", "El botón de altavoz alterna la fuente VOICE_COMMUNICATION con salida de comunicación por altavoz. Usa setCommunicationDevice en Android 12 y posteriores y speakerphone en Android 10 y 11. Reinicia el micrófono dentro de la sesión, entrega PCM sólo a YAMNet y libera efectos, grabador y modo al terminar. Admite PCM de 16 bits cuando la fuente no abre en flotante.")
+    item("LABORATORIO 4.42", "Cambia fuente, ganancia automática, supresión de ruido y micrófono preferido si Android lo permite. Informa fuente activa, entrada real, micrófonos expuestos y salida de comunicación. Registra distancia ingresada, RMS, pico, clipping y confirmaciones de la etiqueta en tablas de sesión sin audio.")
+    item("TATETÍ", "Partidas en tablero 3×3 neón, de a dos o contra IA fácil, media e imposible. Minimax en la última, marcador local y animación de victoria y empate.")
+    item("VIBORITA", "Variante retro verde y negra o neón, deslizamiento y flechas, tres ritmos con dificultad creciente, récord y háptica opcional, pausa y reinicio. Juego offline.")
+    add("Los tres juegos activos comparten la escucha voluntaria y las alertas ambientales de AURORA. Se conservan YAMNet, la advertencia permanente y los perfiles del laboratorio. El código del Truco queda en la rama histórica de AURORA 4.41. La APK actual excluye sus clases.")
+    add("Pendiente en Galaxy S9+: verificar cambio y restauración de rutas, silencio sin reproducción, efectos ofrecidos por Android, comparación cerca/lejos y vibración y flash durante los tres juegos. La compilación y las pruebas de software no establecen una mejora de alcance.")
+    item("HISTÓRICO · TRUCO 4.41", "Cantada del rival arriba en magenta y cantada del usuario abajo en cian. Tantos de envido a 39 sp después de aceptarlo. La mesa conserva todas las cartas jugadas de la mano. La picardía, los faroles y la voz local mantienen su lógica.")
+    item("SONIDOS 4.41", "Una sola captura de bloques completos PCM flotante, mono, 16 kHz y marcas por número de muestras. Lectura de las 521 clases, distinción entre voces y eventos simultáneos, umbrales por categoría y advertencia fija en Escuchar sonidos y durante la escucha en los juegos.")
     item("LABORATORIO", "Desde preferencias, mide RMS y pico dBFS, muestras al límite, intervalo de lectura y espectrograma. Compara etiquetas crudas, puntuaciones y descartes 4.40 y 4.41 en vivo o con WAV etiquetado. Enseñar un sonido permite capturar, probar, renombrar y borrar perfiles. Sólo se guardan características voluntarias.")
     head("AUDITORÍA, COMPARACIÓN Y ESPECIALIZACIÓN")
     add("Comparación con YAMNet de la APK y el código Java real. Se separaron 9 WAV de calibración y 18 WAV de comparación ESC-50. Entre los 18, 4.40 encontró la etiqueta esperada en 9, 4.41 en 12 y la variante de ventanas superpuestas en 13. En 4.41 sin superposición se detectaron 1/2 bocinas, 0/2 alarmas de reloj, 2/2 llantos, 2/2 ladridos, 1/2 golpes en puerta, 0/2 roturas, 4/4 sonidos de agua y 2/2 sirenas. Un control sintético de silencio no generó ninguna alerta.")
     add("La superposición queda como opción del laboratorio: recuperó una bocina y un golpe, perdió un ladrido e incrementó la cantidad de inferencias. Los clips tienen una sola etiqueta principal; otras clases quedan sin verificar. No hay tasas de precisión ni falsas alarmas extrapolables. Mediana de inferencia en el host de 1,08 ms para 448 ventanas; la latencia acústica, RAM y batería del teléfono siguen sin medir. La comparación mantiene fijo el audio y no reproduce la discontinuidad del micrófono anterior.")
     add("YAMNet conserva sus pesos. Se evaluaron documentalmente embeddings por transferencia y EfficientAT, y se desarrolló un prototipo de características espectrales locales. Requieren validación con timbres, teléfonos, vidrio, habla, mezclas y negativos representativos antes de un cambio de modelo o de usarlos para alertas. Metodología y fuentes en docs/sonidos-4.41.md.")
-    item("NUEVO 4.40", "Rival de Truco con frases según jugadas, marcador, cantadas, desenlace e intención. Las cantadas se conservan y las cargadas tienen límite y enfriamiento. Subtítulos y voz opcional respetan la escucha ambiental. Cartas de mesa y mano se ajustan al ancho, con dibujos, valores y palos más legibles y una franja separada para el subtítulo.")
+    item("HISTÓRICO · 4.40", "Rival de Truco con frases según jugadas, marcador, cantadas, desenlace e intención. Las cantadas se conservan y las cargadas tienen límite y enfriamiento. Subtítulos y voz opcional respetan la escucha ambiental. Cartas de mesa y mano se ajustan al ancho, con dibujos, valores y palos más legibles y una franja separada para el subtítulo.")
     item("IDENTIDAD 4.40", "Bienvenida con el avatar completo, centrado y sin marco, con aparición suave. El contenedor usa el 90% del ancho y deja espacio simétrico para el saludo. Se preservan la introducción de dos segundos, los 32 avatares, el logo y las reglas de cumpleaños. El género elegido tiene borde, iluminación y marca de selección. El nombre para mostrar tiene campo y vista previa, y se reutiliza en perfil, entrada y juegos con respaldo de apodos y nombres previos.")
     add("Las pruebas JVM cubren los contextos, el límite de intervención y anchos representativos de 320, 360 y 411 dp. Compilaron las pruebas de distribución Android. La revisión visual y táctil en un Galaxy S9+ sigue pendiente.")
     item("NUEVO 4.39", "Bloques agrega caída instantánea, pulsación lateral sostenida, sombra y fijación de 450 ms con renovaciones limitadas. El pulso háptico del juego es opcional e independiente de las alertas.")
-    item("TRUCO ARGENTINO", "Mesa vectorial, baraja de 40 cartas, uno contra uno a 15 o 30, Flor opcional, envido y sus variantes, Truco y sus escalones, pardas y mazo. Falta envido usa el tramo de malas o buenas. IA offline de tres niveles con cartas propias y públicas. Subtítulos configurables, voz local opcional y exclusión entre voz y micrófono ambiental. No hay red multijugador.")
+    item("HISTÓRICO · TRUCO ARGENTINO", "Mesa vectorial, baraja de 40 cartas, uno contra uno a 15 o 30, Flor opcional, envido y sus variantes, Truco y sus escalones, pardas y mazo. Falta envido usa el tramo de malas o buenas. IA offline de tres niveles con cartas propias y públicas. Subtítulos configurables, voz local opcional y exclusión entre voz y micrófono ambiental. No hay red multijugador.")
     item("AUDITORÍA 4.38", "Ampliación de foto o avatar, copia privada de PDF o imagen de CUD con eliminación voluntaria, división en Mostrador y celebración anual de 4 s con globos, confeti y fuegos vectoriales. La entrada original de 2 s y la bienvenida se conservan.")
-    add("Pendiente validar en teléfono la mesa, micrófono y alertas físicas de ambos juegos, importación y borrado de certificados, celebración, rotación, TalkBack y reducción de movimiento. No hay capturas de dispositivo.")
+    add("Pendiente validar en teléfono el micrófono y las alertas físicas de los juegos, importación y borrado de certificados, celebración, rotación, TalkBack y reducción de movimiento. No hay capturas de dispositivo.")
     item("NUEVO 4.38", "La apertura conserva el arte original, con dos segundos de iluminación y barrido en las letras. Saluda con avatar, nombre visible y género de perfil cuando se declaró. Usa la fecha privada del perfil para felicitar el cumpleaños. CUD sigue siendo una declaración opcional local. Mostrador recupera textos al recrearse y libera micrófono y voz al dejar la pantalla.")
     item("JUEGOS 4.38", "Bloques de neón es un juego original en Compose con ritmo fijo, récord local, efectos de líneas, pausa y reinicio. Escuchar reutiliza el monitor YAMNet y muestra los sonidos fuera del tablero; las alertas de vibración y flash conservan la configuración. Pruebas instrumentadas y revisión física pendientes.")
     item("NUEVO 4.37", "La apertura desde el icono muestra AURORA y pasa al inicio automáticamente. El onboarding conserva su decisión anterior. Las alarmas y el temporizador llegan directo a su aviso. El mural vectorial del menú usa grafiti y luz sobre negro. Transcripción muestra el avatar, el texto y un solo control de escucha. Idiomas, traducción, historial y diagnóstico están en Opciones. Se reorganizaron Perfil, Registros, AURORA Voz, SOS, Asistente, Música, Comunicación, Alarmas y Temporizador.")
@@ -291,7 +297,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         "preparacion comercial 20%. Validar en dispositivos reales.")
     head("5 | PRUEBA SIGUIENTE EN GALAXY S9+")
     for line in [
-        "Instalar AURORA 4.41 BETA ARM64. Si Android rechaza la actualización por firma, exportar ajustes antes de desinstalar la beta anterior; no tocar la estable.",
+        "Instalar AURORA 4.42 BETA ARM64. Si Android rechaza la actualización por firma, exportar ajustes antes de desinstalar la beta anterior; no tocar la estable.",
         "COMUNICAR > SENTIR LA MUSICA: autorizar microfono; "
         "probar música con graves cercanos y vibración.",
         "MUSICA: elegir SUAVE, MEDIO y FUERTE; verificar "
@@ -438,13 +444,13 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         canvas.line(18*mm,14*mm,w-18*mm,14*mm)
         canvas.setFont("Helvetica",7)
         canvas.setFillColor(grey)
-        canvas.drawString(18*mm,10*mm,"AURORA - 4.41 BETA - Proyecto Cero")
+        canvas.drawString(18*mm,10*mm,"AURORA - 4.42 BETA - Proyecto Cero")
         canvas.drawRightString(w-18*mm,10*mm,"Página "+str(pdf.page))
         canvas.restoreState()
     doc=SimpleDocTemplate(
         str(path),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=17*mm,bottomMargin=20*mm,
-        title="AURORA MASTER 4.41 - Estado, compilado y planificación")
+        title="AURORA MASTER 4.42 - Estado, compilado y planificación")
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
 
 def test_evidence() -> str:
@@ -474,12 +480,19 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.41-sound-intelligence-beta":
+    if not version or version[1] != "4.42-audio-y-juegos-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
         raise RuntimeError("Se necesita una APK ARM64 completa")
     with ZipFile(built[0]) as apk:
+        dex_files = [apk.read(name) for name in apk.namelist() if re.fullmatch(r"classes[0-9]*\.dex", name)]
+        if not dex_files or any(b"Lcom/despertadorflash/Truco" in dex for dex in dex_files):
+            raise RuntimeError("La APK activa debe excluir las clases de Truco")
+        for engine in (b"TatetiBoard", b"SnakeGame", b"NeonBlocks"):
+            symbol = b"Lcom/despertadorflash/" + engine + b";"
+            if not any(symbol in dex for dex in dex_files):
+                raise RuntimeError(f"Falta un motor de Juegos en la APK: {engine!r}")
         prefix = "assets/neon/"
         logo = "interfaz/logo_aurora.png"
         catalog_name = "catalogo.json"
@@ -509,11 +522,11 @@ def main():
     evidence = test_evidence()
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "AURORA_4_41_SOUND_INTELLIGENCE_ARM64.zip"
-    apk_name = "AURORA_4_41_ARM64.apk"
+    target = OUT / "AURORA_4_42_AUDIO_Y_JUEGOS_ARM64.zip"
+    apk_name = "AURORA_4_42_ARM64.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
-        pdf = staging / "AURORA_4_41_MASTER.pdf"
+        pdf = staging / "AURORA_4_42_MASTER.pdf"
         create_master(pdf, commit, branch, version[1], built[0], evidence)
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")

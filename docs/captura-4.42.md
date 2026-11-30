@@ -1,0 +1,16 @@
+# Captura experimental de AURORA 4.42
+
+## Implementación y límites
+
+- El interruptor de altavoz en Escuchar sonidos selecciona `VOICE_COMMUNICATION` y solicita el altavoz de comunicación. Android 10 y 11 usan la API de speakerphone. Android 12 y posteriores usan `setCommunicationDevice`. La selección está acotada a la actividad. Si otra aplicación está en llamada o en modo de comunicación, el experimento se detiene con un diagnóstico.
+- Al alternar durante la escucha se invalida la generación del detector, se detiene la lectura anterior y el mismo ejecutor libera su grabador y restaura la ruta antes de abrir la siguiente. Al salir se detiene la captura. Cuando Android rechaza la ruta experimental, la UI muestra el problema y desmarca el interruptor. El PCM sólo alimenta YAMNet y el diagnóstico, sin una ruta de reproducción.
+- Se solicita captura mono a 16 kHz. Si la fuente y el dispositivo no abren PCM flotante, se intenta PCM16 y se convierte al mismo intervalo normalizado del modelo. La ruta de salida describe el dispositivo de comunicación seleccionado por el sistema, incluso con salida de audio ociosa.
+- El laboratorio permite solicitar `VOICE_RECOGNITION`, `MIC`, `UNPROCESSED` y `VOICE_COMMUNICATION`. En esta última se puede comparar el modo con y sin solicitud explícita de altavoz. Se muestra la fuente informada por la configuración de grabación activa, el dispositivo de entrada enrutado y los micrófonos activos que informa Android. La preferencia de entrada es una solicitud. La ruta efectiva puede diferir.
+- AGC y supresión de ruido se pueden dejar a cargo de Android, activar o desactivar cuando hay acceso al efecto de la sesión. El laboratorio muestra los efectos informados, el estado legible del control o el impedimento. Un efecto sin informar puede existir en el DSP. `UNPROCESSED` sin soporte declarado puede aplicar procesamiento.
+- El resumen por ensayo conserva la distancia ingresada, la etiqueta objetivo, RMS, pico, muestras al límite y confirmaciones de la etiqueta después del filtrado temporal. Se mantiene en la actividad y no guarda grabaciones. Es una comparación relativa, no una medición acústica calibrada ni una medición automática de distancia.
+
+## Protocolo cerca y lejos
+
+En el Galaxy S9+ Android 10 y en otro teléfono Android 12 o posterior, repetir sonidos de igual volumen en un entorno fijo. Anotar la distancia, por ejemplo 50 cm y 3 m. Para cada una de las cuatro fuentes, detener para registrar el resumen y repetir la toma. Comparar `VOICE_COMMUNICATION` con y sin ruta explícita. Cambiar sólo un efecto o una preferencia de entrada por prueba. Registrar el hardware activo, el RMS, la saturación, las confirmaciones y las detecciones equivocadas observadas. Repetir cada condición y mantener constante la posición y orientación del teléfono. Verificar apagado, cambio durante escucha, salida de la actividad, llamadas y restauración de ruta, además de flash y vibración en los tres juegos.
+
+La compilación de software y el procesamiento con archivos WAV son independientes de este protocolo. La prueba física y cualquier conclusión sobre cambios de alcance quedan pendientes. El comparador WAV y los resultados históricos de AURORA 4.41 siguen en [sonidos-4.41.md](sonidos-4.41.md).

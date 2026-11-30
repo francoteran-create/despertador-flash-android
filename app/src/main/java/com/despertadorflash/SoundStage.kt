@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -28,6 +29,10 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -71,9 +76,10 @@ internal class SoundStage(activity: SenseActivity) {
     private var readings by mutableStateOf(emptyList<SoundStageReading>())
     private val wave = mutableStateOf(FloatArray(48))
     private var signalPresent by mutableStateOf(false)
+    private var speakerMode by mutableStateOf(false)
     val view = ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        setContent { SoundStageScreen(running, status, detail, readings, wave, signalPresent, activity::performSoundAction) }
+        setContent { SoundStageScreen(running, status, detail, readings, wave, signalPresent, speakerMode, activity::performSoundAction) }
     }
 
     fun status(active: Boolean, info: String, extra: String) {
@@ -82,6 +88,8 @@ internal class SoundStage(activity: SenseActivity) {
         detail = extra
         if (!active) clearSignal()
     }
+
+    fun route(speaker: Boolean) { speakerMode = speaker }
 
     fun clearSignal() {
         if (readings.isNotEmpty()) readings = emptyList()
@@ -118,7 +126,7 @@ private val secondaries = linkedMapOf(
 @Composable
 internal fun SoundStageScreen(
     active: Boolean, status: String, detail: String, readings: List<SoundStageReading>,
-    wave: State<FloatArray>, signalPresent: Boolean, action: (String) -> Unit
+    wave: State<FloatArray>, signalPresent: Boolean, speakerMode: Boolean = false, action: (String) -> Unit
 ) {
     MaterialTheme(colorScheme = stageColors) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
@@ -132,9 +140,10 @@ internal fun SoundStageScreen(
                             Text("‹", color = cyan, fontSize = 27.sp)
                         }
                         NeonLogo("interfaz/logo_aurora.png", Modifier.width(111.dp))
-                        Text("SONIDOS", color = cyan, fontSize = 10.sp, letterSpacing = 1.sp,
-                            modifier = Modifier.align(Alignment.CenterEnd).semantics { heading() })
+                        ExperimentalSpeakerControl(speakerMode, Modifier.align(Alignment.CenterEnd)) { action("speaker") }
                     }
+                    if (speakerMode) Text(stringResource(R.string.capture_route_hint), color = yellow,
+                        style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 4.dp))
                     if (compact) {
                         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             SoundScene(active, status, detail, readings, wave, signalPresent, Modifier.weight(1f).fillMaxHeight(), true)
@@ -161,13 +170,40 @@ internal fun SoundStageScreen(
     }
 }
 
+@Composable
+private fun ExperimentalSpeakerControl(active: Boolean, modifier: Modifier = Modifier, change: () -> Unit) {
+    val label = stringResource(R.string.capture_speaker_toggle)
+    val state = stringResource(if (active) R.string.capture_route_on else R.string.capture_route_off)
+    val shape = RoundedCornerShape(15.dp)
+    val tint = if (active) yellow else Color(0xFFADC0CC)
+    Box(modifier.size(48.dp)
+        .background(if (active) yellow.copy(alpha = .15f) else Color.Transparent, shape)
+        .border(1.dp, tint.copy(alpha = if (active) 1f else .35f), shape)
+        .toggleable(value = active, role = Role.Switch, onValueChange = { change() })
+        .semantics { contentDescription = label; stateDescription = state },
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(24.dp)) {
+            val unit = size.width / 24
+            val cone = Path().apply {
+                moveTo(2 * unit, 9 * unit); lineTo(7 * unit, 9 * unit); lineTo(13 * unit, 4 * unit)
+                lineTo(13 * unit, 20 * unit); lineTo(7 * unit, 15 * unit); lineTo(2 * unit, 15 * unit); close()
+            }
+            drawPath(cone, tint)
+            drawArc(tint, -55f, 110f, false, Offset(10 * unit, 6 * unit),
+                androidx.compose.ui.geometry.Size(11 * unit, 12 * unit), style = Stroke(1.7f * unit))
+            drawArc(tint, -46f, 92f, false, Offset(10 * unit, 2 * unit),
+                androidx.compose.ui.geometry.Size(15 * unit, 20 * unit), style = Stroke(1.7f * unit))
+        }
+    }
+}
+
 internal const val SOUND_APPROXIMATION_WARNING =
     "El reconocimiento de sonidos es aproximado y puede cometer errores. No confíes exclusivamente en AURORA para tu seguridad o situaciones de emergencia."
 
 @Composable
 internal fun SoundApproximationNotice(modifier: Modifier = Modifier, inGame: Boolean = false) {
     Text(
-        if (inGame) "Escucha aproximada. No dependas de AURORA para emergencias."
+        if (inGame) stringResource(R.string.games_approximation_notice)
         else SOUND_APPROXIMATION_WARNING,
         modifier = modifier,
         color = Color(0xFFD0CDCF),

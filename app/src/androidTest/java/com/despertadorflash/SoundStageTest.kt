@@ -53,4 +53,18 @@ class SoundStageTest {
         compose.onNodeWithText("El reconocimiento de sonidos es aproximado y puede cometer errores.",
             substring = true).assertIsDisplayed()
     }
+
+    @Test fun theSpeakerControlTogglesDuringListeningWithoutTurningOffTheStage() {
+        val speaker = mutableStateOf(false)
+        val wave = mutableStateOf(FloatArray(48))
+        compose.setContent {
+            SoundStageScreen(true, "Escuchando", "", emptyList(), wave, false, speaker.value) {
+                if (it == "speaker") speaker.value = !speaker.value
+            }
+        }
+        val toggle = compose.onNodeWithContentDescription("Modo experimental con altavoz")
+        toggle.assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithContentDescription("Detener escucha").assertIsEnabled()
+        toggle.performClick().assertIsOff()
+    }
 }

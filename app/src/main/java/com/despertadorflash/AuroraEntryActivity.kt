@@ -154,3 +154,6 @@ internal fun FullAvatarGreeting(avatar: Bitmap?, name: String, gender: NeonGende
         }
     }
 }
+
+internal fun centeredWelcomeHeight(total: Float, caption: Float) =
+    (total - 2 * caption).coerceAtLeast(1f)

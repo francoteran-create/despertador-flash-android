@@ -5,6 +5,16 @@ sonidos del entorno, recibir avisos, usar alarmas y convertir voz en texto.
 El reconocimiento de sonidos es probabilístico y NO sustituye dispositivos
 certificados de seguridad ni servicios de emergencia.
 
+## AURORA 4.42 · Captura experimental y juegos
+
+Escuchar sonidos permite probar una fuente de comunicación con altavoz. El
+laboratorio compara fuentes, entrada real, procesamiento y distancia ingresada.
+La evaluación física del alcance sigue pendiente. YAMNet y los perfiles locales
+conservan su funcionamiento.
+
+El sector Juegos reúne Bloques de neón, Tatetí y Viborita. El Truco queda
+archivado en el commit 82c93b2, fuera de la APK activa.
+
 ## AURORA 4.39 · Gaming Experience
 
 Juegos incorpora Truco argentino offline contra tres niveles de estrategia local.

@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioRecord
+import android.media.AudioManager
+import android.media.AudioFormat
+import androidx.compose.ui.res.stringResource
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -61,6 +64,10 @@ internal class SoundLabActivity : ComponentActivity() {
     @Volatile private var audioRecord: AudioRecord? = null
     private var microphoneJob: Job? = null
     private val requestedSample = AtomicReference<SampleRequest?>()
+    private var capturePlan by mutableStateOf(LabCapturePlan())
+    private var summaries by mutableStateOf<List<String>>(emptyList())
+    private var currentMetrics: LabCaptureMetrics? = null
+    private var routeDetails by mutableStateOf("")
     private var fileLabel = ""
     private var fileSensitivity = 1
 
@@ -135,6 +142,11 @@ internal class SoundLabActivity : ComponentActivity() {
             status = "La escucha continua está activa. Detenela antes de usar el micrófono del laboratorio."
             return
         }
+        val plan = capturePlan
+        val metrics = LabCaptureMetrics(plan)
+        currentMetrics = metrics.takeIf { page == 0 }
+        val preferred = getSystemService(AudioManager::class.java)?.getDevices(AudioManager.GET_DEVICES_INPUTS)
+            ?.firstOrNull { it.id == plan.deviceId }
         val run = ++generation
         val comparison = SoundLabComparison(sensitivity)
         val modelError = AtomicReference<String?>()
@@ -145,6 +157,7 @@ internal class SoundLabActivity : ComponentActivity() {
         analysis = null
         reading = null
         format = ""
+        routeDetails = ""
         status = "Conectando el micrófono…"
         microphoneJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
@@ -156,12 +169,16 @@ internal class SoundLabActivity : ComponentActivity() {
                         val uptime = SystemClock.uptimeMillis()
                         for (frame in frames) {
                             val compared = comparison.compare(frame.scores, frame.elapsedTime(now, uptime), true)
+                            metrics.heard(compared.after)
                             runOnUiThread { if (generation == run && captureOn) analysis = compared }
                         }
                     }
                 }.setErrorListener { modelError.set(it.message ?: "Error de YAMNet") }.build()
                 AudioClassifier.createFromOptions(this@SoundLabActivity, options).use { classifier ->
-                    val recorder = classifier.createAudioRecord(1, SoundAudioCapturePolicy.SAMPLE_RATE_HZ, 16000)
+                    if (!captureOn || generation != run) return@use
+                    val route = SoundRecordingRoute.open(this@SoundLabActivity, plan.source, plan.speaker,
+                        preferred, plan.gain, plan.noise)
+                    val recorder = route.recorder()
                     audioRecord = recorder
                     try {
                         if (!captureOn) return@use
@@ -170,6 +187,8 @@ internal class SoundLabActivity : ComponentActivity() {
                         check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android no habilitó el micrófono." }
                         var previousRead = 0L
                         var largestGap = 0L
+                        var routeInfo = ""
+                        var lastRouteUpdate = 0L
                         var emptyReads = 0
                         lastInference.set(SystemClock.elapsedRealtime())
                         var sample: SampleRequest? = null
@@ -189,6 +208,12 @@ internal class SoundLabActivity : ComponentActivity() {
                             if (previousRead > 0L) largestGap = maxOf(largestGap, now - previousRead)
                             previousRead = now
                             val levels = SoundLabLevel.measure(capture.pcm())
+                            if (now - lastRouteUpdate >= 1500) {
+                                routeInfo = route.report()
+                                lastRouteUpdate = now
+                            }
+                            val currentRoute = routeInfo
+                            metrics.add(levels, currentRoute)
                             val pcm = capture.pcm()
                             val bands = (1..4).map { part ->
                                 val end = pcm.size * part / 4
@@ -217,11 +242,14 @@ internal class SoundLabActivity : ComponentActivity() {
                                 }
                             }
                             classifier.classifyAsync(capture.block(), capture.timestamp())
-                            val captureReport = "${recorder.sampleRate} Hz · mono · PCM flotante · " +
-                                "${capture.samples()} muestras · mayor intervalo entre lecturas ${largestGap} ms"
+                            val encoding = if (recorder.audioFormat == AudioFormat.ENCODING_PCM_16BIT)
+                                "PCM 16-bit" else "PCM float"
+                            val captureReport = getString(R.string.capture_format_report, recorder.sampleRate,
+                                encoding, capture.samples(), largestGap)
                             runOnUiThread {
                                 if (generation == run && captureOn) {
                                     format = captureReport
+                                    routeDetails = currentRoute
                                     reading = levels
                                     spectrum = (spectrum + bands).takeLast(56)
                                     status = "Midiendo · ninguna grabación se conserva"
@@ -233,8 +261,7 @@ internal class SoundLabActivity : ComponentActivity() {
                             check(!SoundRecoveryPolicy.isStalled(lastInference.get(), now)) { "YAMNet dejó de responder." }
                         }
                     } finally {
-                        runCatching { recorder.stop() }
-                        recorder.release()
+                        route.close()
                         audioRecord = null
                     }
                 }
@@ -242,6 +269,7 @@ internal class SoundLabActivity : ComponentActivity() {
                 runOnUiThread {
                     if (generation == run) {
                         captureOn = false
+                        saveSummary()
                         listening = false
                         requestedSample.set(null)
                         status = failure.message ?: "Error al abrir el laboratorio."
@@ -255,10 +283,16 @@ internal class SoundLabActivity : ComponentActivity() {
         if (!listening) return
         ++generation
         captureOn = false
+        saveSummary()
         listening = false
         requestedSample.set(null)
         runCatching { audioRecord?.stop() }
         status = "Micrófono detenido."
+    }
+
+    private fun saveSummary() {
+        currentMetrics?.summary(this)?.let { summaries = (listOf(it) + summaries).take(12) }
+        currentMetrics = null
     }
 
     private fun commonOptions(mode: RunningMode) = SoundModelOutput.allScores(AudioClassifierOptions.builder()
@@ -380,6 +414,10 @@ internal class SoundLabActivity : ComponentActivity() {
         var removing by rememberSaveable { mutableStateOf<String?>(null) }
         var rawExpanded by rememberSaveable { mutableStateOf(false) }
         val activeAnalysis = analysis
+        var routeOptions by rememberSaveable { mutableStateOf(false) }
+        val devices = remember(routeOptions, listening) {
+            getSystemService(AudioManager::class.java)?.getDevices(AudioManager.GET_DEVICES_INPUTS).orEmpty().toList()
+        }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { finish() }) { Text("‹ Volver") }
@@ -416,9 +454,21 @@ internal class SoundLabActivity : ComponentActivity() {
                     item {
                         if (format.isNotBlank()) Text(format, style = MaterialTheme.typography.bodySmall)
                         reading?.let { Text(levelLabel(it), color = cyan) }
+                        if (routeDetails.isNotBlank()) Text(routeDetails, style = MaterialTheme.typography.bodySmall)
                         Text("dBFS digitales. El espectro indica intensidad relativa por frecuencia.",
                             style = MaterialTheme.typography.bodySmall)
                         SpectrumHistory(spectrum)
+                    }
+                    item {
+                        TextButton(onClick = { routeOptions = !routeOptions }) { Text(stringResource(R.string.capture_lab_title)) }
+                        if (routeOptions) LabCaptureControls(this@SoundLabActivity, capturePlan, !listening && !busy,
+                            devices, expectedLabels) { capturePlan = it }
+                        if (summaries.isNotEmpty()) {
+                            Text(stringResource(R.string.capture_comparison_session), color = yellow)
+                            summaries.forEach { summary ->
+                                Text(summary, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                     item {
                         Text("Comparar con un WAV etiquetado", color = yellow, style = MaterialTheme.typography.titleMedium)
