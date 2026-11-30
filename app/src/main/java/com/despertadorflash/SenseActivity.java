@@ -23,8 +23,6 @@ import android.widget.*;
 import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier;
 import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier.AudioClassifierOptions;
 import com.google.mediapipe.tasks.audio.core.RunningMode;
-import com.google.mediapipe.tasks.components.containers.AudioData;
-import com.google.mediapipe.tasks.components.containers.Category;
 import com.google.mediapipe.tasks.core.BaseOptions;
 import java.util.ArrayList;
 import java.io.File;
@@ -45,7 +43,7 @@ public final class SenseActivity extends ComponentActivity {
  private final Handler main=new Handler(Looper.getMainLooper());
  private final ExecutorService work=Executors.newSingleThreadExecutor();
  private final ExecutorService historyWorker=Executors.newSingleThreadExecutor();
- private final SoundEventGate foregroundSoundGate=new SoundEventGate();
+ private final SoundEventGate foregroundSoundGate=new SoundEventGate(true);
  private SoundEventFeedback soundFeedback;
  private volatile int soundSession=0;
  private int historyGeneration=0;
@@ -602,6 +600,7 @@ public final class SenseActivity extends ComponentActivity {
    case "history":showStagePanel(action,"Historial de sonidos");break;
    case "sensitivity":showStagePanel(action,"Sensibilidad");break;
    case "diagnostic":showStagePanel(action,"Diagnóstico");break;
+   case "lab":stopAll(true);startActivity(new Intent(this,SoundLabActivity.class));break;
   }
  }
  private void openStagePreferences(String section){
@@ -670,6 +669,7 @@ public final class SenseActivity extends ComponentActivity {
    wideLabel=text("Escuchando sonidos…",27,Color.WHITE);
    wideLabel.setGravity(Gravity.CENTER);wideLabel.setMaxLines(3);
    content.addView(wideLabel,new LinearLayout.LayoutParams(-1,dp(98)));
+   content.addView(text(SoundStageKt.SOUND_APPROXIMATION_WARNING,12,0xffd0cdcf));
   }
   // Single small back control; stopping/saving remains on the main screen.
   TextView back=text("‹",30,Color.WHITE);
@@ -1402,20 +1402,15 @@ public final class SenseActivity extends ComponentActivity {
     long recoveryDelay=0L;
     try{
      BaseOptions base=BaseOptions.builder().setModelAssetPath("yamnet.tflite").build();
-     AudioClassifierOptions settings=AudioClassifierOptions.builder().setBaseOptions(base)
-      .setRunningMode(RunningMode.AUDIO_STREAM).setMaxResults(40).setScoreThreshold(.12f)
+     AudioClassifierOptions settings=SoundModelOutput.allScores(AudioClassifierOptions.builder().setBaseOptions(base))
+      .setRunningMode(RunningMode.AUDIO_STREAM)
       .setResultListener(r->{
        if(!activeClassifier.get()||!soundRunning||soundSession!=run||r==null)return;
        lastResult.set(SystemClock.elapsedRealtime());
        captureStats.classified(SystemClock.elapsedRealtime());
-       if(r.classificationResults().isEmpty()||r.classificationResults().get(0).classifications().isEmpty())return;
-       java.util.Map<String,Float> rawScores=new java.util.LinkedHashMap<>();
-       for(Category cat:r.classificationResults().get(0).classifications().get(0).categories()){
-        String raw=cat.categoryName();
-        Float previous=rawScores.get(raw);
-        if(previous==null||cat.score()>previous)rawScores.put(raw,cat.score());
-       }
-       final java.util.Map<String,Float> current=SoundEvidence.fromRawScores(rawScores);
+       for(SoundModelOutput.Frame frame:SoundModelOutput.frames(r)){
+       final java.util.Map<String,Float> current=SoundEvidence.fromRawScores(frame.scores,true);
+       final long evidenceAt=frame.elapsedTime(SystemClock.elapsedRealtime(),SystemClock.uptimeMillis());
        main.post(()->{
         if(!activeClassifier.get()||!soundRunning||soundSession!=run||mode!=MODE_SOUND)return;
         long now=SystemClock.elapsedRealtime();
@@ -1426,7 +1421,7 @@ public final class SenseActivity extends ComponentActivity {
         for(java.util.Map.Entry<String,Float> event:current.entrySet()){
          String label=event.getKey();
          int score=Math.round(event.getValue()*100f);
-         if(!foregroundSoundGate.accept(label,score,sensitivity,now))continue;
+         if(!foregroundSoundGate.accept(label,score,sensitivity,evidenceAt))continue;
          stageAccepted.put(label,now);
          maxConfirmed=Math.max(maxConfirmed,score);
          recordSoundEvent(label,score);
@@ -1437,15 +1432,16 @@ public final class SenseActivity extends ComponentActivity {
          visual.setDetected(true);
         }
        });
+       }
       })
       .setErrorListener(error->{
        if(activeClassifier.get())classifierError.compareAndSet(null,error==null?"Error del clasificador":error.getMessage());
       }).build();
      localClassifier=AudioClassifier.createFromOptions(this,settings);
      classifier=localClassifier;
-     localRecord=localClassifier.createAudioRecord(1,16000,16000);
+     localRecord=localClassifier.createAudioRecord(1,SoundAudioCapturePolicy.SAMPLE_RATE_HZ,16000);
      audioRecord=localRecord;
-     AudioData data=AudioData.create(AudioData.AudioDataFormat.create(localRecord.getFormat()),SoundAudioCapturePolicy.BLOCK_SAMPLES);
+     SoundPcmCapture capture=new SoundPcmCapture(localRecord);
      if(!soundRunning||soundSession!=run)return;
      localRecord.startRecording();
      if(localRecord.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)
@@ -1462,19 +1458,19 @@ public final class SenseActivity extends ComponentActivity {
      int emptyReads=0;
      while(soundRunning&&soundSession==run&&mode==MODE_SOUND){
       if(classifierError.get()!=null)throw new IllegalStateException("El modelo perdió la conexión de audio");
-      int frames=data.load(localRecord);
+      int frames=capture.read(localRecord);
       if(frames>0){
        // Reuse the actual PCM buffer feeding YAMNet; no second microphone.
        long frameTime=SystemClock.elapsedRealtime();
        if(soundStage!=null&&!legacySpectrum&&soundScreenVisible&&stageMotionEnabled&&frameTime-lastStageFrame>=68L){
         lastStageFrame=frameTime;
-        float[] wave=SoundStageKt.soundWave(data.getBuffer());
+        float[] wave=SoundStageKt.soundWave(capture.pcm());
         main.post(()->{
          if(soundScreenVisible&&stageMotionEnabled&&soundRunning&&!soundReconnecting&&soundSession==run) soundStage.levels(wave);
         });
        }
        if(wideMode&&stageMotionEnabled&&(soundStage==null||legacySpectrum&&soundScreenVisible)){
-        LiveAudioSpectrum.Reading spectrum=LiveAudioSpectrum.fromPcm(data.getBuffer());
+        LiveAudioSpectrum.Reading spectrum=LiveAudioSpectrum.fromPcm(capture.pcm());
         main.post(()->{
          if(!wideMode||!soundRunning||mode!=MODE_SOUND||soundSession!=run||(legacySpectrum&&!soundScreenVisible))return;
          if(wideSpectrum!=null)wideSpectrum.setSpectrum(spectrum);
@@ -1486,7 +1482,7 @@ public final class SenseActivity extends ComponentActivity {
         });
        }
        captureStats.samplesRead(frames);
-       localClassifier.classifyAsync(data,SystemClock.uptimeMillis());
+       localClassifier.classifyAsync(capture.block(),capture.timestamp());
        emptyReads=0;
       }else{
        if(++emptyReads>=12)throw new IllegalStateException("Micrófono sin muestras");

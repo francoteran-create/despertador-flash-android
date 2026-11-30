@@ -15,15 +15,24 @@ public final class SoundEvidence {
  private SoundEvidence(){}
 
  public static Map<String,Float> fromRawScores(Map<String,Float> rawScores){
+  return fromRawScores(rawScores,false);
+ }
+ public static Map<String,Float> fromRawScores(Map<String,Float> rawScores,boolean audited){
   Map<String,Float> result=new LinkedHashMap<>();
   if(rawScores==null)return result;
   for(Map.Entry<String,Float> entry:rawScores.entrySet()){
    Float score=entry.getValue();
    if(score==null||Float.isNaN(score)||Float.isInfinite(score)||score<0f||score>1f)continue;
-   String label=SoundLabelsEs.name(entry.getKey());
+   String label=audited?SoundLabelsEs.auditedName(entry.getKey()):SoundLabelsEs.name(entry.getKey());
    if(label==null)continue;
    Float previous=result.get(label);
    if(previous==null||score>previous)result.put(label,score);
+  }
+  if(audited){
+   Float glass=rawScore(rawScores,"Glass");
+   Float breaking=rawScore(rawScores,"Breaking");
+   if(glass!=null&&breaking!=null&&glass>=.20f&&breaking>=.35f)
+    result.merge("POSIBLE ROTURA O IMPACTO",Math.min(glass,breaking),Math::max);
   }
   // A generic "Knock" model category does not establish that a door
   // was involved. Require separate door evidence before saying so.
@@ -52,6 +61,13 @@ public final class SoundEvidence {
   return result;
  }
 
+ static Map<String,Float> legacyScores(Map<String,Float> raw){
+  Map<String,Float> output=new LinkedHashMap<>();
+  raw.entrySet().stream().filter(entry->entry.getValue()>=.12f)
+   .sorted(Map.Entry.<String,Float>comparingByValue().reversed()).limit(40)
+   .forEach(entry->output.put(entry.getKey(),entry.getValue()));
+  return output;
+ }
  private static Float rawScore(Map<String,Float> raw,String requested){
   for(Map.Entry<String,Float> item:raw.entrySet()){
    Float value=item.getValue();

@@ -55,17 +55,18 @@ public final class SoundLiveWindow {
    output.add(new Item(e.getKey(),Math.round(o.score*100f),Math.max(0L,now-o.seen)));
   }
   // Show what was heard most recently. Do not pin the historically loudest event.
-  // Ongoing music, wind and water must not visually obscure a brief
+  // Ongoing music, wind and generic voices must not visually obscure a brief
   // doorbell or impact just because the background is louder.
-  Collections.sort(output,Comparator.comparingInt((Item x)->isAmbient(x.label)?1:0)
+  Collections.sort(output,Comparator.comparingInt((Item x)->priority(x.label))
    .thenComparingLong(x->x.ageMs)
    .thenComparing((Item x)->-x.score).thenComparing(x->x.label));
   if(output.size()>limit)return new ArrayList<>(output.subList(0,limit));
   return output;
  }
- private static boolean isAmbient(String label){
-  return label.equals("POSIBLE MÚSICA")||label.equals("POSIBLE VIENTO")||
-   label.equals("POSIBLE AGUA");
+ private static int priority(String label){
+  if(label.equals("POSIBLE VOZ HUMANA")||label.equals("POSIBLE CONVERSACIÓN"))return 2;
+  if(label.equals("POSIBLE MÚSICA")||label.equals("POSIBLE VIENTO")||label.equals("POSIBLE AGUA"))return 1;
+  return 0;
  }
  private void prune(long now){
   recent.entrySet().removeIf(e->now<e.getValue().seen||now-e.getValue().seen>LIVE_MS);

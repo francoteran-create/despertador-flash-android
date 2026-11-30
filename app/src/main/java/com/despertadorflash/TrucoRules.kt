@@ -59,11 +59,13 @@ internal data class Bid(val kind: BidKind, val caller: Seat, val call: Call, val
     val chain: List<Call> = listOf(call))
 internal data class Played(val by: Seat, val card: Card)
 internal data class Trick(val plays: List<Played>, val winner: Seat?)
+internal data class ToldTantos(val human: Int, val rival: Int, val flor: Boolean)
 internal data class TrucoView(
     val seat: Seat, val own: List<Card>, val original: List<Card>, val publicCards: List<Played>,
     val points: Map<Seat, Int>, val goal: Int, val mano: Seat, val turn: Seat,
     val tricks: List<Trick>, val current: Played?, val bid: Bid?, val calls: Set<Call>,
-    val handStake: Int, val opponentCount: Int
+    val handStake: Int, val opponentCount: Int,
+    val lastCalls: Map<Seat, Call> = emptyMap(), val tantos: ToldTantos? = null
 )
 
 /** Rule state uses seat-scoped views. A future remote peer can submit the same actions. */
@@ -93,6 +95,8 @@ internal class TrucoMatch(val goal: Int, val withFlor: Boolean, private val rand
     private var suspendedTruco: Bid? = null
     private var envidoClosed = false
     private var florClosed = false
+    private val lastCalls = mutableMapOf<Seat, Call>()
+    private var tantos: ToldTantos? = null
     private var stake = 1
     private var nextTrucoCaller: Seat? = null
 
@@ -120,6 +124,8 @@ internal class TrucoMatch(val goal: Int, val withFlor: Boolean, private val rand
         suspendedTruco = null
         envidoClosed = false
         florClosed = false
+        lastCalls.clear()
+        tantos = null
         stake = 1
         nextTrucoCaller = null
         handNumber++
@@ -127,7 +133,7 @@ internal class TrucoMatch(val goal: Int, val withFlor: Boolean, private val rand
 
     fun view(seat: Seat): TrucoView = TrucoView(seat, hands.getValue(seat), original.getValue(seat),
         tricks.flatMap { it.plays } + listOfNotNull(current), scores.toMap(), goal, mano, turn,
-        tricks.toList(), current, bid, legalCalls(seat), stake, hands.getValue(seat.other()).size)
+        tricks.toList(), current, bid, legalCalls(seat), stake, hands.getValue(seat.other()).size, lastCalls.toMap(), tantos)
 
     private fun florOf(seat: Seat) = if (withFlor) flor(original.getValue(seat)) else null
     private fun mustDeclareFlor(seat: Seat) = !florClosed && florOf(seat) != null
@@ -191,6 +197,7 @@ internal class TrucoMatch(val goal: Int, val withFlor: Boolean, private val rand
 
     fun call(seat: Seat, action: Call): Boolean {
         if (action !in legalCalls(seat)) return false
+        lastCalls[seat] = action
         val offer = bid
         when (action) {
             Call.WANT, Call.REFUSE -> respond(seat, offer!!, action == Call.WANT)
@@ -259,6 +266,7 @@ internal class TrucoMatch(val goal: Int, val withFlor: Boolean, private val rand
         val cpu = requireNotNull(value(Seat.CPU))
         val winner = if (!accepted) offer.caller else when { human > cpu -> Seat.HUMAN; cpu > human -> Seat.CPU; else -> mano }
         val title = if (offer.kind == BidKind.FLOR) "Flor" else "Envido"
+        if (accepted) tantos = ToldTantos(human, cpu, offer.kind == BidKind.FLOR)
         val reveal = if (accepted) " · $human a $cpu" else " no querido"
         envidoClosed = true
         if (offer.kind == BidKind.FLOR) florClosed = true

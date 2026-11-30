@@ -54,6 +54,22 @@ public final class SoundLabelsEs {
   if(has(s,"fire","crackle"))return "POSIBLE CREPITACIÓN";
   return null;
  }
+ /** Narrow known substring collisions using the raw AudioSet category names. */
+ public static String auditedName(String raw){
+  if(raw==null)return null;
+  switch(raw.toLowerCase(Locale.ROOT)){
+   case "tapping (guitar technique)":return "POSIBLE MÚSICA";
+   case "baby laughter":return "POSIBLES RISAS";
+   case "microphone":return null;
+   case "engine knocking":case "boat, water vehicle":return "POSIBLE VEHÍCULO";
+   case "water tap, faucet":case "sink (filling or washing)":
+   case "trickle, dribble":case "stream":return "POSIBLE AGUA";
+   case "glass":case "breaking":case "crack":return null;
+   case "shatter":return "POSIBLE ROTURA O IMPACTO";
+   case "bow-wow":case "yip":return "POSIBLE PERRO LADRANDO";
+   default:return name(raw);
+  }
+ }
  private static boolean has(String x,String... words){for(String w:words)if(x.contains(w))return true;return false;}
  /** Respect whole-word boundaries for short English classifier labels. */
  private static boolean word(String text,String token){

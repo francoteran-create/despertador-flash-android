@@ -278,7 +278,20 @@ internal fun TrucoScreen(session: TrucoSession, prefs: SharedPreferences, microp
                         fontSize = if (line.isBlank()) 14.sp else subtitles.sp, lineHeight = (subtitles + 5).sp)
                 }
             }
+            CallText(player.lastCalls[Seat.CPU], magenta, "Rival", "rivalCall")
             TrucoSurface(player, match.handNumber)
+            CallText(player.lastCalls[Seat.HUMAN], cyan, "Vos", "humanCall")
+            player.tantos?.let { tantos ->
+                Row(Modifier.fillMaxWidth().border(1.dp, Color(0xFF405965), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 13.dp, vertical = 4.dp).testTag("envidoTantos"),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(tantos.human.toString(), fontFamily = graffiti, fontSize = 39.sp, color = cyan,
+                        modifier = Modifier.semantics { contentDescription = "Vos, ${tantos.human} tantos" })
+                    Text(if (tantos.flor) "Flor" else "Tantos del envido", color = yellow)
+                    Text(tantos.rival.toString(), fontFamily = graffiti, fontSize = 39.sp, color = magenta,
+                        modifier = Modifier.semantics { contentDescription = "Rival, ${tantos.rival} tantos" })
+                }
+            }
             if (match.resolution.isNotBlank()) {
                 Text(match.resolution, color = cyan, style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -381,6 +394,7 @@ private fun GameListen(status: String, detection: String, listening: Boolean, to
             style = MaterialTheme.typography.labelMedium)
         TextButton(onClick = toggle, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (listening) "DETENER" else "ESCUCHAR") }
     }
+    if (listening) SoundApproximationNotice(inGame = true)
 }
 
 @Composable
@@ -430,14 +444,20 @@ private fun RivalPortrait(bitmap: Bitmap?, mood: RivalMood?, name: String, size:
 }
 
 @Composable
+private fun CallText(call: Call?, color: Color, seat: String, tag: String) {
+    if (call != null) Text("$seat · ${call.text}", color = color, fontFamily = graffiti,
+        fontSize = 22.sp, modifier = Modifier.fillMaxWidth().testTag(tag)
+            .semantics { liveRegion = LiveRegionMode.Polite }, textAlign = TextAlign.Center)
+}
+
+@Composable
 internal fun TrucoSurface(view: TrucoView, hand: Int) {
     val outline = RoundedCornerShape(22.dp)
-    val visible = view.tricks.lastOrNull()?.plays.orEmpty()
-    val displayed = listOfNotNull(view.current).ifEmpty { visible }
+    val displayed = view.tricks.map { it.plays } + listOfNotNull(view.current?.let { listOf(it) })
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("trucoTable").background(
         Brush.radialGradient(listOf(Color(0xFF153338), Color(0xFF0A1015), Color.Black)), outline)
         .border(1.dp, Color(0xFF4A6473), outline).padding(horizontal = 10.dp, vertical = 7.dp)) {
-        val width = trucoTableCardWidth(maxWidth.value).dp
+        val width = minOf(trucoTableCardWidth(maxWidth.value), ((maxWidth.value - 14f) / 3).coerceAtLeast(1f)).dp
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -447,10 +467,20 @@ internal fun TrucoSurface(view: TrucoView, hand: Int) {
                     repeat(view.opponentCount) { index -> key(hand, index) { ArrivingCard(null, 17.dp, index * 65) } }
                 }
             }
-            Row(Modifier.heightIn(min = width / .68f), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TABLE_CARD_GAP.dp)) {
-                displayed.forEach { play ->
-                    key(hand, play.card) { ArrivingCard(play.card, width, 0) }
+            for (side in listOf(Seat.CPU, Seat.HUMAN)) {
+                val tone = if (side == Seat.CPU) magenta else cyan
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    repeat(3) { index ->
+                        if (index > 0) Spacer(Modifier.width(7.dp))
+                        Box(Modifier.width(width).height(width / .68f)
+                            .border(1.dp, tone.copy(alpha = .24f), RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center) {
+                            val play = displayed.getOrNull(index)?.firstOrNull { it.by == side }
+                            if (play != null) key(hand, play.card) {
+                                ArrivingCard(play.card, width, 0)
+                            }
+                        }
+                    }
                 }
             }
             if (view.tricks.isNotEmpty()) Text(view.tricks.mapIndexed { index, trick ->

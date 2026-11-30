@@ -633,6 +633,10 @@ public class MainActivity extends Activity {
      Toast.makeText(this,which==0?"Nube urbana elegida":"Nube alternativa elegida",Toast.LENGTH_SHORT).show();
     }).setPositiveButton("CERRAR",null).show();
   });
+  root.addView(section("DIAGNÓSTICO DE SONIDOS"));
+  Button lab=btn("LABORATORIO Y ENSEÑAR UN SONIDO");
+  root.addView(lab);
+  lab.setOnClickListener(v->startActivity(new Intent(this,SoundLabActivity.class)));
   root.addView(section("DIAGNÓSTICO RÁPIDO DE NOTIFICACIONES"));
   root.addView(txt("Primero probá un aviso del teléfono sin micrófono ni smartwatch. "+
    "Si no llega, el problema es de permisos o de configuración Android; "+

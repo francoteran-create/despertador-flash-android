@@ -11,8 +11,6 @@ import android.util.Log;
 import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier;
 import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier.AudioClassifierOptions;
 import com.google.mediapipe.tasks.audio.core.RunningMode;
-import com.google.mediapipe.tasks.components.containers.AudioData;
-import com.google.mediapipe.tasks.components.containers.Category;
 import com.google.mediapipe.tasks.core.BaseOptions;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -35,7 +33,9 @@ public final class AuroraSoundMonitorService extends Service {
  private volatile long sessionId=0L;
  private volatile AudioRecord recorder;
  private volatile AudioClassifier classifier;
- private final SoundEventGate gate=new SoundEventGate();
+ public static final String KEY_GAME_TEXT="monitor_game_last_text";
+ private final SoundLiveWindow gameSounds=new SoundLiveWindow();
+ private final SoundEventGate gate=new SoundEventGate(true);
  private SoundEventFeedback soundFeedback;
  private volatile long lastClassifierCallbackElapsed=0L;
  private volatile long lastHeartbeatAt=0L;
@@ -93,7 +93,8 @@ public final class AuroraSoundMonitorService extends Service {
   worker.execute(()->classifyLoop(run));
   return START_NOT_STICKY; // Do not restart microphone capture without user interaction.
  }
- private void setGamePresentation(boolean active){
+ private synchronized void setGamePresentation(boolean active){
+  if(gamePresentation!=active)gameSounds.clear();
   gamePresentation=active;
   getSharedPreferences("aurora",0).edit().putBoolean(KEY_GAME_ACTIVE,active).apply();
  }
@@ -139,8 +140,9 @@ public final class AuroraSoundMonitorService extends Service {
    try{
     lastClassifierCallbackElapsed=0L;
     gate.reset();
-   AudioClassifierOptions options=AudioClassifierOptions.builder().setBaseOptions(BaseOptions.builder().setModelAssetPath("yamnet.tflite").build())
-    .setRunningMode(RunningMode.AUDIO_STREAM).setMaxResults(40).setScoreThreshold(.12f)
+   AudioClassifierOptions options=SoundModelOutput.allScores(AudioClassifierOptions.builder()
+    .setBaseOptions(BaseOptions.builder().setModelAssetPath("yamnet.tflite").build()))
+    .setRunningMode(RunningMode.AUDIO_STREAM)
     .setResultListener(result->{
      if(!activeClassifier.get()||!listening||sessionId!=run)return;
      long now=SystemClock.elapsedRealtime();
@@ -157,27 +159,20 @@ public final class AuroraSoundMonitorService extends Service {
       lastHeartbeatAt=now;
       getSharedPreferences("aurora",0).edit().putLong(KEY_HEARTBEAT,System.currentTimeMillis()).apply();
      }
-     if(result.classificationResults().isEmpty()||result.classificationResults().get(0).classifications().isEmpty())return;
-     List<Category> categories=result.classificationResults().get(0).classifications().get(0).categories();
-     java.util.Map<String,Float> rawScores=new java.util.LinkedHashMap<>();
-     for(Category item:categories){
-      String raw=item.categoryName();
-      Float previous=rawScores.get(raw);
-      if(previous==null||item.score()>previous)rawScores.put(raw,item.score());
-     }
-     java.util.Map<String,Float> strongestByLabel=SoundEvidence.fromRawScores(rawScores);
-     // Two simultaneous sound types can both be confirmed and reported.
-     for(java.util.Map.Entry<String,Float> detected:strongestByLabel.entrySet()){
-      if(!activeClassifier.get())return;
-      consider(detected.getKey(),Math.round(detected.getValue()*100f),run);
+     for(SoundModelOutput.Frame frame:SoundModelOutput.frames(result)){
+      long evidenceAt=frame.elapsedTime(now,SystemClock.uptimeMillis());
+      for(java.util.Map.Entry<String,Float> sound:SoundEvidence.fromRawScores(frame.scores,true).entrySet()){
+       if(!activeClassifier.get())return;
+       consider(sound.getKey(),Math.round(sound.getValue()*100f),run,evidenceAt);
+      }
      }
     }).setErrorListener(err->{
      if(activeClassifier.get())callbackError.compareAndSet(null,
       err==null?"Fallo del clasificador":err.getMessage());
     }).build();
    localClassifier=AudioClassifier.createFromOptions(this,options);classifier=localClassifier;
-   localRecord=localClassifier.createAudioRecord(1,16000,16000);recorder=localRecord;
-   AudioData samples=AudioData.create(AudioData.AudioDataFormat.create(localRecord.getFormat()),SoundAudioCapturePolicy.BLOCK_SAMPLES);
+   localRecord=localClassifier.createAudioRecord(1,SoundAudioCapturePolicy.SAMPLE_RATE_HZ,16000);recorder=localRecord;
+   SoundPcmCapture capture=new SoundPcmCapture(localRecord);
    if(!listening||sessionId!=run)return;
    localRecord.startRecording();
    final long monitoringStarted=SystemClock.elapsedRealtime();
@@ -185,8 +180,8 @@ public final class AuroraSoundMonitorService extends Service {
    int emptyReads=0;
    while(listening&&sessionId==run){
     if(callbackError.get()!=null)throw new IllegalStateException("El clasificador interrumpió la escucha");
-    int count=samples.load(localRecord);
-    if(count>0){localClassifier.classifyAsync(samples,SystemClock.uptimeMillis());emptyReads=0;}
+    int count=capture.read(localRecord);
+    if(count>0){localClassifier.classifyAsync(capture.block(),capture.timestamp());emptyReads=0;}
     else {SystemClock.sleep(120);if(++emptyReads>=12)throw new IllegalStateException("Micrófono sin muestras");}
     long now=SystemClock.elapsedRealtime();
     long lastInference=lastClassifierCallbackElapsed>0L?lastClassifierCallbackElapsed:monitoringStarted;
@@ -252,10 +247,16 @@ public final class AuroraSoundMonitorService extends Service {
    try{notifications.notify(5699,b.build());}catch(SecurityException ignored){}
   });
  }
- private synchronized void consider(String found,int percent,long run){
+ private synchronized void consider(String found,int percent,long run,long evidenceAt){
   if(!listening||sessionId!=run)return;
   int sensitivity=getSharedPreferences("aurora",0).getInt("monitor_sensitivity",1);
-  if(!gate.accept(found,percent,sensitivity,SystemClock.elapsedRealtime()))return;
+  if(!gate.accept(found,percent,sensitivity,evidenceAt))return;
+  final String gameText;
+  if(gamePresentation){
+   gameSounds.observe(java.util.Collections.singletonMap(found,percent/100f),evidenceAt);
+   gameText=gameSounds.snapshot(evidenceAt,2).stream().map(item->item.label)
+    .collect(java.util.stream.Collectors.joining(" · "));
+  }else gameText="";
   // Sound event persistence uses only the 30-item app list.
   // No synchronous file writes, SharedPreferences writes, or NotificationManager
   // calls on MediaPipe's classifier callback thread.
@@ -265,7 +266,7 @@ public final class AuroraSoundMonitorService extends Service {
    android.content.SharedPreferences.Editor event=getSharedPreferences("aurora",0).edit()
     .putString(KEY_LAST,found+" · puntaje IA "+percent+"/100");
    boolean game=gamePresentation;
-   if(game)event.putLong(KEY_GAME_LAST,SystemClock.elapsedRealtime());
+   if(game&&!gameText.isEmpty())event.putString(KEY_GAME_TEXT,gameText).putLong(KEY_GAME_LAST,SystemClock.elapsedRealtime());
    event.apply();
    if(!listening||sessionId!=run)return;
    if(!SoundAlertPreferences.isEnabled(this,found))return;
