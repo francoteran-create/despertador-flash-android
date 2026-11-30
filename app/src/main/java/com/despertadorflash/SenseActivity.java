@@ -104,7 +104,9 @@ public final class SenseActivity extends ComponentActivity {
 
  private volatile boolean soundRunning=false;
  private volatile boolean soundReconnecting=false;
- private AudioRecord audioRecord;
+ private volatile AudioRecord audioRecord;
+ private boolean experimentalSpeaker;
+ private volatile String soundRouteReport="";
  private AudioClassifier classifier;
  private int mode=MODE_NONE, requestedMode=MODE_NONE, screenMode=MODE_SPEECH;
  private LinearLayout root;
@@ -600,6 +602,7 @@ public final class SenseActivity extends ComponentActivity {
    case "history":showStagePanel(action,"Historial de sonidos");break;
    case "sensitivity":showStagePanel(action,"Sensibilidad");break;
    case "diagnostic":showStagePanel(action,"Diagnóstico");break;
+   case "speaker":toggleExperimentalSpeaker();break;
    case "lab":stopAll(true);startActivity(new Intent(this,SoundLabActivity.class));break;
   }
  }
@@ -951,6 +954,10 @@ public final class SenseActivity extends ComponentActivity {
   if(lastSpeechError>0)report.append("Detalle de voz: ")
    .append(SpeechRetryController.explanation(lastSpeechError)).append("\n");
   report.append(captureStats.report(SystemClock.elapsedRealtime())).append("\n");
+  if(!soundRouteReport.isEmpty()){
+   report.append(getString(mode==MODE_SOUND?R.string.capture_current_diagnostic:R.string.capture_last_diagnostic)).append("\n");
+   report.append(soundRouteReport).append("\n");
+  }
   report.append("AVISO: el informe no contiene sonidos grabados, etiquetas ni frases.");
   android.content.ClipboardManager clipboard=
    (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -1379,12 +1386,27 @@ public final class SenseActivity extends ComponentActivity {
   };
   main.postDelayed(soundDisplayTick,1000L);
  }
+ private void toggleExperimentalSpeaker(){
+  experimentalSpeaker=!experimentalSpeaker;
+  if(soundStage!=null)soundStage.route(experimentalSpeaker);
+  if(!soundRunning||mode!=MODE_SOUND)return;
+  ++soundSession;
+  if(soundFeedback!=null)soundFeedback.stop();
+  AudioRecord previous=audioRecord;
+  if(previous!=null){try{previous.stop();}catch(RuntimeException ignored){}}
+  soundLiveWindow.clear();
+  stageAccepted.clear();
+  if(soundStage!=null)soundStage.clearSignal();
+  startSounds(); // The same executor releases the old recorder and route before opening another.
+ }
  private void startSounds(){
   soundFeedback=new SoundEventFeedback(this);
   soundRunning=true;
   soundReconnecting=false;
   captureStats.begin(SystemClock.elapsedRealtime());
   final int run=++soundSession;
+  final boolean useSpeaker=experimentalSpeaker;
+  soundRouteReport="";
   foregroundSoundGate.reset();
   beginSoundDisplayTick(run);
   state.setText("INICIANDO RECONOCIMIENTO LOCAL");
@@ -1395,6 +1417,7 @@ public final class SenseActivity extends ComponentActivity {
    while(soundRunning&&soundSession==run&&mode==MODE_SOUND){
     AudioClassifier localClassifier=null;
     AudioRecord localRecord=null;
+    SoundRecordingRoute route=null;
     final java.util.concurrent.atomic.AtomicLong lastResult=new java.util.concurrent.atomic.AtomicLong(0L);
     final java.util.concurrent.atomic.AtomicReference<String> classifierError=new java.util.concurrent.atomic.AtomicReference<>();
     final java.util.concurrent.atomic.AtomicBoolean activeClassifier=new java.util.concurrent.atomic.AtomicBoolean(true);
@@ -1439,7 +1462,11 @@ public final class SenseActivity extends ComponentActivity {
       }).build();
      localClassifier=AudioClassifier.createFromOptions(this,settings);
      classifier=localClassifier;
-     localRecord=localClassifier.createAudioRecord(1,SoundAudioCapturePolicy.SAMPLE_RATE_HZ,16000);
+     if(!soundRunning||soundSession!=run)return;
+     route=SoundRecordingRoute.open(this,useSpeaker?SoundRecordingRoute.Source.VOICE_COMMUNICATION:
+      SoundRecordingRoute.Source.VOICE_RECOGNITION,useSpeaker,null,SoundRecordingRoute.Effect.DEFAULT,
+      SoundRecordingRoute.Effect.DEFAULT);
+     localRecord=route.recorder();
      audioRecord=localRecord;
      SoundPcmCapture capture=new SoundPcmCapture(localRecord);
      if(!soundRunning||soundSession!=run)return;
@@ -1456,12 +1483,17 @@ public final class SenseActivity extends ComponentActivity {
       }
      });
      int emptyReads=0;
+     long lastRouteReport=0L;
      while(soundRunning&&soundSession==run&&mode==MODE_SOUND){
       if(classifierError.get()!=null)throw new IllegalStateException("El modelo perdió la conexión de audio");
       int frames=capture.read(localRecord);
       if(frames>0){
        // Reuse the actual PCM buffer feeding YAMNet; no second microphone.
        long frameTime=SystemClock.elapsedRealtime();
+       if(frameTime-lastRouteReport>=1500L&&soundSession==run){
+        soundRouteReport=route.report();
+        lastRouteReport=frameTime;
+       }
        if(soundStage!=null&&!legacySpectrum&&soundScreenVisible&&stageMotionEnabled&&frameTime-lastStageFrame>=68L){
         lastStageFrame=frameTime;
         float[] wave=SoundStageKt.soundWave(capture.pcm());
@@ -1503,13 +1535,18 @@ public final class SenseActivity extends ComponentActivity {
       if(wideIntensity!=null)wideIntensity.setText("RECONECTANDO · SIN MEDICIÓN DE AUDIO");
      });
      if(SystemClock.elapsedRealtime()-started>30000L)consecutiveFailures=0;
-     recoveryDelay=SoundRecoveryPolicy.delayAfterFailure(++consecutiveFailures);
+     // An unavailable experimental route is actionable. Wait for the user to switch or retry.
+     recoveryDelay=useSpeaker&&localRecord==null?-1:SoundRecoveryPolicy.delayAfterFailure(++consecutiveFailures);
      if(recoveryDelay<0){
       final String reason=error.getMessage()==null?"Error persistente":error.getMessage();
       captureStats.failed(error.getClass().getSimpleName()+": "+reason);
       main.post(()->{
        if(soundRunning&&soundSession==run&&mode==MODE_SOUND){
         stopAll(false);
+        if(useSpeaker){
+         experimentalSpeaker=false;
+         if(soundStage!=null)soundStage.route(false);
+        }
         state.setText("ESCUCHA DETENIDA · ERROR");
         result.setText("El detector no está escuchando");
         detail.setText(reason+". Revisá permisos y tocá ESCUCHAR para reiniciar.");
@@ -1530,16 +1567,15 @@ public final class SenseActivity extends ComponentActivity {
      });
     }finally{
      activeClassifier.set(false);
-     if(localRecord!=null){
-      try{localRecord.stop();}catch(Exception ignored){}
-      try{localRecord.release();}catch(Exception ignored){}
-     }
+     if(route!=null)route.close();
      if(localClassifier!=null){try{localClassifier.close();}catch(Exception ignored){}}
      if(audioRecord==localRecord)audioRecord=null;
      if(classifier==localClassifier)classifier=null;
     }
     // The old AudioRecord must be released BEFORE waiting to reconnect.
-    if(recoveryDelay>0L)SystemClock.sleep(recoveryDelay);
+    long retryAt=SystemClock.elapsedRealtime()+recoveryDelay;
+    while(soundSession==run&&soundRunning&&SystemClock.elapsedRealtime()<retryAt)
+     SystemClock.sleep(Math.min(100L,Math.max(1L,retryAt-SystemClock.elapsedRealtime())));
    }
   });
  }

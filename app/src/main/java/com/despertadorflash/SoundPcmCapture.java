@@ -9,21 +9,25 @@ import com.google.mediapipe.tasks.components.containers.AudioData;
 final class SoundPcmCapture {
  private final AudioData block;
  private final float[] pcm=new float[SoundAudioCapturePolicy.BLOCK_SAMPLES];
+ private final short[] pcm16;
  private long nextTimestamp=-1L;
  private long timestamp;
  private long samples;
 
  SoundPcmCapture(AudioRecord recorder){
-  if(recorder.getAudioFormat()!=AudioFormat.ENCODING_PCM_FLOAT||recorder.getChannelCount()!=1||
+  int encoding=recorder.getAudioFormat();
+  if((encoding!=AudioFormat.ENCODING_PCM_FLOAT&&encoding!=AudioFormat.ENCODING_PCM_16BIT)||recorder.getChannelCount()!=1||
      recorder.getSampleRate()!=SoundAudioCapturePolicy.SAMPLE_RATE_HZ)
-   throw new IllegalStateException("Se esperaba PCM flotante, mono, a 16 kHz");
+   throw new IllegalStateException("Se esperaba PCM mono a 16 kHz");
+  pcm16=encoding==AudioFormat.ENCODING_PCM_16BIT?new short[pcm.length]:null;
   block=AudioData.create(recorder.getFormat(),pcm.length);
  }
 
  int read(AudioRecord recorder){
   int offset=0;
   while(offset<pcm.length){
-   int count=recorder.read(pcm,offset,pcm.length-offset,AudioRecord.READ_BLOCKING);
+   int count=pcm16==null?recorder.read(pcm,offset,pcm.length-offset,AudioRecord.READ_BLOCKING):
+    recorder.read(pcm16,offset,pcm.length-offset,AudioRecord.READ_BLOCKING);
    if(count<0)throw new IllegalStateException("Error de lectura del micrófono: "+count);
    if(count==0){
     if(offset!=0)throw new IllegalStateException("Bloque de micrófono incompleto");
@@ -31,6 +35,7 @@ final class SoundPcmCapture {
    }
    offset+=count;
   }
+  if(pcm16!=null)SoundAudioCapturePolicy.normalizePcm16(pcm16,pcm);
   block.load(pcm);
   int duration=SoundAudioCapturePolicy.blockDurationMs();
   timestamp=nextTimestamp<0?Math.max(0L,SystemClock.uptimeMillis()-duration):nextTimestamp;

@@ -8,13 +8,27 @@ import org.junit.Test
 class NeonGamesTest {
     @get:Rule val compose = createAndroidComposeRule<NeonGamesActivity>()
 
-    @Test fun trucoShowsItsTableAndListeningStartsOff() {
-        compose.onNodeWithText("Truco argentino").performClick()
-        compose.onNodeWithText("Jugar contra La Rusa").performClick()
+    @Test fun sectorOffersTatetiAndSnakeWithOptionalListening() {
+        compose.onNodeWithText("Truco argentino").assertDoesNotExist()
+        compose.onNodeWithText("Tatetí").performClick()
+        compose.onNodeWithText("Dos jugadores").performClick()
         compose.onNodeWithText("Micrófono apagado").assertIsDisplayed()
         compose.onNodeWithText("ESCUCHAR").assertHasClickAction()
-        compose.onNodeWithTag("trucoScore").assertIsDisplayed()
-        compose.onNodeWithText("Mano: vos").assertIsDisplayed()
+        listOf(1 to 1, 2 to 1, 1 to 2, 2 to 2, 1 to 3).forEach { (row, column) ->
+            compose.onNodeWithContentDescription("Fila $row, columna $column, vacía").performClick()
+        }
+        compose.onNodeWithText("¡Ganó X!").assertExists()
+        compose.onNodeWithText("Reiniciar").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Fila 1, columna 1, vacía").assertExists()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Viborita").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Tablero de Viborita", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Micrófono apagado").assertIsDisplayed()
+        compose.onNodeWithText("ESCUCHAR").assertHasClickAction()
+        compose.onNodeWithText("Jugar").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Mover arriba").assertHasClickAction()
+        compose.onNodeWithText("Pausar").performClick()
+        compose.onNodeWithContentDescription("Mover arriba").assertIsNotEnabled()
     }
 
     @Test fun sectorOpensBoardAndExitsWithoutStartingTheMicrophone() {

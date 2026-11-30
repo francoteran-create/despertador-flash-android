@@ -8,9 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -33,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.disabled
@@ -50,21 +48,80 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+internal enum class ArcadePage { COVER, BLOCKS, TATETI, SNAKE }
+
 internal class NeonGameModel : ViewModel() {
     val game = NeonBlocks()
-    var screen by mutableIntStateOf(0)
+    var screen by mutableStateOf(ArcadePage.COVER)
     var paused by mutableStateOf(true)
         private set
     var blockHaptics by mutableStateOf(false)
-    val truco = TrucoSession()
+    var foreground by mutableStateOf(false)
+    var arcadeSettingsLoaded = false
+    var tateti by mutableStateOf(TatetiBoard())
+    var tatetiLevel by mutableStateOf(TatetiLevel.MEDIUM)
+        private set
+    var tatetiLocal by mutableStateOf(false)
+        private set
+    var snake by mutableStateOf(SnakeGame())
+        private set
+    var snakePaused by mutableStateOf(true)
+    var snakeStarted by mutableStateOf(false)
+    var snakeRevision by mutableIntStateOf(0)
+    var snakeSpeed by mutableStateOf(SnakeSpeed.STANDARD)
+    var snakeRetro by mutableStateOf(true)
+    var snakeHaptics by mutableStateOf(false)
+    var snakeRecord by mutableIntStateOf(0)
+
+    fun loadArcadeSettings(tatetiPrefs: SharedPreferences, snakePrefs: SharedPreferences) {
+        if (arcadeSettingsLoaded) return
+        arcadeSettingsLoaded = true
+        tatetiLocal = tatetiPrefs.getBoolean("local", false)
+        tatetiLevel = TatetiLevel.entries.getOrElse(tatetiPrefs.getInt("level", 1)) { TatetiLevel.MEDIUM }
+        snakeSpeed = SnakeSpeed.entries.getOrElse(snakePrefs.getInt("speed", 1)) { SnakeSpeed.STANDARD }
+        snakeRetro = snakePrefs.getBoolean("retro", true)
+        snakeHaptics = snakePrefs.getBoolean("haptics", false)
+        snakeRecord = snakePrefs.getInt("record", 0)
+    }
+
+    fun setTatetiLocal(value: Boolean, prefs: SharedPreferences) {
+        if (tatetiLocal == value) return
+        tatetiLocal = value
+        tateti = TatetiBoard()
+        prefs.edit().putBoolean("local", value).apply()
+    }
+
+    fun setTatetiLevel(level: TatetiLevel, prefs: SharedPreferences) {
+        if (tatetiLevel == level) return
+        tatetiLevel = level
+        tateti = TatetiBoard()
+        prefs.edit().putInt("level", level.ordinal).apply()
+    }
+
+    fun playTateti(index: Int, prefs: SharedPreferences) {
+        val played = tateti.play(index) ?: return
+        if (played.finished) {
+            val key = (if (tatetiLocal) "local_" else "solo_") + when (played.winner) {
+                TatetiMark.X -> "x"
+                TatetiMark.O -> "o"
+                null -> "draw"
+            }
+            prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
+        }
+        tateti = played
+    }
+
+    fun resetSnake() {
+        snake = SnakeGame()
+        snakePaused = true
+        snakeStarted = false
+    }
     private var elapsed = 0L
     private var runningSince = SystemClock.elapsedRealtime()
 
@@ -90,22 +147,17 @@ class NeonGamesActivity : ComponentActivity() {
     private val model by viewModels<NeonGameModel>()
     private val settings by lazy { getSharedPreferences("aurora", MODE_PRIVATE) }
     private val scores by lazy { getSharedPreferences("aurora_neon_blocks", MODE_PRIVATE) }
-    private val trucoPrefs by lazy { getSharedPreferences("aurora_truco", MODE_PRIVATE) }
-    private var voice: TextToSpeech? = null
-    private var voiceReady = false
-    private var pendingVoice: Pair<String, Long>? = null
-    @Volatile private var quietUntil = 0L
-    private var audioHandoff: Job? = null
+    private val tatetiPrefs by lazy { getSharedPreferences("aurora_tateti", MODE_PRIVATE) }
+    private val snakePrefs by lazy { getSharedPreferences("aurora_snake", MODE_PRIVATE) }
     private var attached by mutableStateOf(false)
-    private var handingOff by mutableStateOf(false)
     private var requestedAt = 0L
     private var listening by mutableStateOf(false)
-    private var microphone by mutableStateOf("Micrófono apagado")
+    private var microphone by mutableStateOf("")
     private var detected by mutableStateOf("")
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (requiredPermissions().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } && model.screen > 0) {
+        if (requiredPermissions().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } && model.screen != ArcadePage.COVER) {
             startGameListening()
-        } else microphone = "Permisos de escucha pendientes"
+        } else microphone = getString(R.string.games_microphone_permissions)
     }
     private val events = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
@@ -117,6 +169,8 @@ class NeonGamesActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        microphone = getString(R.string.games_microphone_off)
+        model.loadArcadeSettings(tatetiPrefs, snakePrefs)
         model.record = maxOf(model.record, scores.getInt("record", 0))
         model.blockHaptics = scores.getBoolean("haptics", false)
         setContent {
@@ -126,7 +180,7 @@ class NeonGamesActivity : ComponentActivity() {
                 onSurface = Color.White)) {
                 Surface(Modifier.fillMaxSize(), color = Color.Black) {
                     when (model.screen) {
-                        1 -> BlockScreen(model, playerName, microphone, detected, listening || attached, ::toggleListening, ::openSector,
+                        ArcadePage.BLOCKS -> BlockScreen(model, playerName, microphone, detected, listening || attached, ::toggleListening, ::openSector,
                             onHaptics = { model.blockHaptics = it; scores.edit().putBoolean("haptics", it).apply() },
                             achieved = {
                                 if (it > model.record) {
@@ -134,14 +188,22 @@ class NeonGamesActivity : ComponentActivity() {
                                     scores.edit().putInt("record", it).apply()
                                 }
                             })
-                        2 -> TrucoScreen(model.truco, trucoPrefs, microphone, detected, listening || attached || handingOff,
-                            ::toggleListening, ::openSector, ::speakTruco)
-                        else -> GamesCover(model.record, playerName, ::finish, onBlocks = {
+                        ArcadePage.TATETI -> TatetiScreen(model, tatetiPrefs, microphone, detected,
+                            listening || attached, ::toggleListening, ::openSector)
+                        ArcadePage.SNAKE -> SnakeScreen(model, snakePrefs, microphone, detected,
+                            listening || attached, ::toggleListening, ::openSector)
+                        ArcadePage.COVER -> GamesCover(model.record, playerName, ::finish, onBlocks = {
                             model.update { reset(model.clock()) }
                             model.pause(false)
                             model.session++
-                            model.screen = 1
-                        }, onTruco = { model.screen = 2 })
+                            model.screen = ArcadePage.BLOCKS
+                        }, onTateti = {
+                            model.tateti = TatetiBoard()
+                            model.screen = ArcadePage.TATETI
+                        }, onSnake = {
+                            model.resetSnake()
+                            model.screen = ArcadePage.SNAKE
+                        })
                     }
                 }
             }
@@ -155,13 +217,12 @@ class NeonGamesActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        model.truco.paused = false
+        model.foreground = true
     }
 
     override fun onPause() {
-        model.truco.paused = true
-        pendingVoice = null
-        voice?.stop()
+        model.foreground = false
+        model.snakePaused = true
         stopGameListening()
         super.onPause()
     }
@@ -174,52 +235,9 @@ class NeonGamesActivity : ComponentActivity() {
 
     private fun openSector() {
         stopGameListening()
-        pendingVoice = null
-        voice?.stop()
         model.pause(true)
-        model.screen = 0
-    }
-
-    override fun onDestroy() {
-        voice?.shutdown()
-        voice = null
-        super.onDestroy()
-    }
-
-    private fun speakTruco(line: String, enabled: Boolean) {
-        if (!enabled || attached || handingOff || settings.getBoolean(AuroraSoundMonitorService.KEY_ACTIVE, false)) return
-        if (voice == null) {
-            pendingVoice = line to SystemClock.elapsedRealtime()
-            voice = TextToSpeech(applicationContext) { result ->
-                runOnUiThread {
-                    val engine = voice ?: return@runOnUiThread
-                    if (result == TextToSpeech.SUCCESS) {
-                        val spanish = engine.voices.orEmpty().filter {
-                            it.locale.language == "es" && !it.isNetworkConnectionRequired &&
-                                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features
-                        }.sortedByDescending { it.locale == Locale("es", "AR") }.firstOrNull()
-                        voiceReady = spanish != null && engine.setVoice(spanish) == TextToSpeech.SUCCESS
-                        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(utteranceId: String?) = Unit
-                            override fun onDone(utteranceId: String?) { quietUntil = SystemClock.elapsedRealtime() + 320 }
-                            @Deprecated("Android legacy callback")
-                            override fun onError(utteranceId: String?) { quietUntil = SystemClock.elapsedRealtime() + 320 }
-                        })
-                    }
-                    val queued = pendingVoice
-                    pendingVoice = null
-                    if (queued != null && voiceReady && model.screen == 2 && model.truco.match != null &&
-                        SystemClock.elapsedRealtime() - queued.second < 1700L) {
-                        speakTruco(queued.first, trucoPrefs.getBoolean("voice", false))
-                    }
-                }
-            }
-            return
-        }
-        if (voiceReady) {
-            quietUntil = SystemClock.elapsedRealtime() + 420
-            voice?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "truco-rival")
-        }
+        model.snakePaused = true
+        model.screen = ArcadePage.COVER
     }
 
     private fun requiredPermissions(): List<String> = buildList {
@@ -228,7 +246,7 @@ class NeonGamesActivity : ComponentActivity() {
     }
 
     private fun toggleListening() {
-        if (attached || handingOff) {
+        if (attached) {
             stopGameListening()
             return
         }
@@ -237,25 +255,11 @@ class NeonGamesActivity : ComponentActivity() {
     }
 
     private fun startGameListening() {
-        pendingVoice = null
         if (AlarmEffectsService.activeId >= 0) {
-            microphone = "Detené la alarma para escuchar"
+            microphone = getString(R.string.games_microphone_alarm)
             return
         }
-        if (voice?.isSpeaking == true || SystemClock.elapsedRealtime() < quietUntil) {
-            voice?.stop()
-            quietUntil = 0
-            handingOff = true
-            microphone = "Iniciando escucha…"
-            audioHandoff = lifecycleScope.launch {
-                delay(440)
-                quietUntil = 0
-                handingOff = false
-                startGameListening()
-            }
-            return
-        }
-        microphone = "Iniciando escucha…"
+        microphone = getString(R.string.games_microphone_starting)
         detected = ""
         requestedAt = SystemClock.elapsedRealtime()
         try {
@@ -263,9 +267,9 @@ class NeonGamesActivity : ComponentActivity() {
                 Intent(this, AuroraSoundMonitorService::class.java).setAction(AuroraSoundMonitorService.START_GAME))
             attached = true
         } catch (_: IllegalStateException) {
-            microphone = "Android no permitió iniciar la escucha"
+            microphone = getString(R.string.games_microphone_unavailable)
         } catch (_: SecurityException) {
-            microphone = "Revisá el permiso de micrófono"
+            microphone = getString(R.string.games_microphone_permission)
         }
     }
 
@@ -273,7 +277,7 @@ class NeonGamesActivity : ComponentActivity() {
         if (!attached) return
         listening = settings.getBoolean(AuroraSoundMonitorService.KEY_GAME_ACTIVE, false)
         val error = settings.getString(AuroraSoundMonitorService.KEY_ERROR, "").orEmpty()
-        microphone = if (listening) "Escuchando sonidos" else error.ifBlank { "Micrófono apagado" }
+        microphone = if (listening) getString(R.string.games_microphone_on) else error.ifBlank { getString(R.string.games_microphone_off) }
         if (!listening && !settings.getBoolean(AuroraSoundMonitorService.KEY_ACTIVE, false)) {
             attached = false
             detected = ""
@@ -283,16 +287,13 @@ class NeonGamesActivity : ComponentActivity() {
     }
 
     private fun stopGameListening() {
-        audioHandoff?.cancel()
-        audioHandoff = null
-        handingOff = false
         if (attached) {
             attached = false
             runCatching { startService(Intent(this, AuroraSoundMonitorService::class.java).setAction(AuroraSoundMonitorService.STOP_GAME)) }
         }
         listening = false
         detected = ""
-        microphone = "Micrófono apagado"
+        microphone = getString(R.string.games_microphone_off)
     }
 }
 
@@ -399,7 +400,7 @@ private fun GameDetails(score: Int, next: BlockShape, record: Int, playerName: S
             }
         }
         TextButton(onClick = toggle, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(if (listening) "DETENER" else "ESCUCHAR", color = cyan)
+            Text(stringResource(if (listening) R.string.games_stop_listening else R.string.games_listen), color = cyan)
         }
     }
     Text(detected.ifBlank { microphone }, color = if (detected.isEmpty()) Color(0xFFC6CBD2) else yellow,
