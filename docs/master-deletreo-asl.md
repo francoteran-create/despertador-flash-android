@@ -9,3 +9,9 @@ Para avanzar con el entrenamiento completo se requiere un ensayo exitoso, partic
 La integración en AURORA 4.45 queda condicionada a la validación de extremo a extremo en modo avión en Android 10 ARM64, con comprobación del preprocesamiento y decodificador CTC, rechazo sin manos y mediciones de precisión, latencia y memoria en dispositivo.
 
 https://www.kaggle.com/code/francoteran/aurora-fingerspelling?scriptVersionId=2
+
+Continuidad del 1 de diciembre de 2026. La versión 2 permanecía en cola y se conservó como única ejecución. Se identificaron dos candidatos preentrenados con licencias comerciales declaradas para señas y letras aisladas. Quedan pendientes la verificación de procedencia y atribución, la conversión cuando corresponda y la prueba en Android.
+
+Se preparó el contrato del adaptador de deletreo y la prueba JVM sintética de CTC, y se diseñó el administrador de paquetes descargables con catálogo firmado, instalación verificable y uso offline. La activación del deletreo depende de un modelo completo auditado y de la prueba física en Android 10.
+
+La repetición de YAMNet en host con 12 clips ESC-10 obtuvo 10 aciertos con salto de 975 ms y 9 con 480 ms, sobre 72 y 120 ventanas respectivamente. Se conserva el salto actual. También se verificaron los 32 identificadores y hashes de derivados de avatares. Se investigaron animaciones Compose, Rive y Lottie. No se implementaron animaciones. La metodología, las fuentes y los criterios están en docs/aurora-4.45-continuidad.md.
