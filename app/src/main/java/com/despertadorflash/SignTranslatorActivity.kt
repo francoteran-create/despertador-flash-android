@@ -276,6 +276,8 @@ class SignTranslatorActivity : ComponentActivity() {
         var label by remember { mutableStateOf("") }
         var sharing by remember { mutableStateOf<String?>(null) }
         var diagnostics by remember { mutableStateOf(false) }
+        var packageManagerOpen by remember { mutableStateOf(false) }
+        if (packageManagerOpen) SignPackagesDialog { packageManagerOpen = false }
         val feed = camera
         val scroll = rememberScrollState()
         val uiScope = rememberCoroutineScope()
@@ -303,6 +305,10 @@ class SignTranslatorActivity : ComponentActivity() {
                                 })
                         }
                     }
+                }
+                TextButton(onClick = { stopCapture(); packageManagerOpen = true },
+                    modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.sign_packages_title))
                 }
                 val scope = if (selectedLanguage == SignLanguageId.ASL)
                     stringResource(R.string.sign_asl_scope, asl?.vocabulary ?: 0)

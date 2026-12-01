@@ -1,0 +1,11 @@
+<resources>
+    <string name="sign_packages_title">Paquetes lingüísticos</string>
+    <string name="sign_packages_error">No se pudo completar la operación. Revisá la conexión, la compatibilidad y la integridad del paquete.</string>
+    <string name="sign_packages_no_catalog">Esta compilación aún no tiene un catálogo autorizado.</string>
+    <string name="sign_packages_refresh">Consultar catálogo</string>
+    <string name="sign_packages_entry">%1$s · %2$s · %3$s · %4$s · %5$d bytes</string>
+    <string name="sign_packages_download">Descargar</string>
+    <string name="sign_packages_update">Actualizar</string>
+    <string name="sign_packages_installed">%1$s · versión %2$d instalada</string>
+    <string name="sign_packages_remove">Quitar paquete</string>
+</resources>
