@@ -5,3 +5,7 @@ Artifact: holistic_landmarker.task (unaltered)
 SHA-256: e2dab61191e2dcd0a15f943d8e3ed1dce13c82dfa597b9dd39f562975a50c3f8
 License: Apache-2.0, as stated in the upstream model card. See APACHE-2.0.txt.
 This bundle estimates landmarks and facial blendshapes. It is not a sign-language translation model.
+
+ASL en AURORA 4.44 usa LiteRT Android 1.4.1, Google, Apache License 2.0.
+https://github.com/google-ai-edge/LiteRT
+La atribución y licencia de los pesos ASL propios están en packages/ase/NOTICE.txt.
