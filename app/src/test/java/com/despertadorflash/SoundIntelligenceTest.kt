@@ -61,6 +61,23 @@ class SoundIntelligenceTest {
         assertNull(PersonalSoundFeatures.match(sample, trained + ("Duplicado" to List(3) { example })))
     }
 
+    @Test fun personalMatchRequiresTwoMutuallyConsistentExamples() {
+        fun vector(first: Float, second: Float, third: Float = 0f) =
+            FloatArray(PersonalSoundFeatures.dimensions).apply {
+                this[0] = first
+                this[1] = second
+                this[2] = third
+            }
+
+        val sample = vector(1f, 0f)
+        val left = vector(.9f, .4358899f)
+        val right = vector(.9f, -.4358899f)
+        val different = vector(0f, 0f, 1f)
+        assertNull(PersonalSoundFeatures.match(sample, mapOf("Mezcla" to listOf(left, right, different))))
+        assertEquals("Timbre", PersonalSoundFeatures.match(sample, mapOf("Timbre" to listOf(left, left, different))))
+        assertNull(PersonalSoundFeatures.match(FloatArray(3), mapOf("Timbre" to listOf(left, left, different))))
+    }
+
     @Test fun measuredLevelsAndWavConversionUseNormalizedPcm() {
         val level = SoundLabLevel.measure(floatArrayOf(.5f, -.5f, .5f, -.5f))
         assertEquals(-6.0206, level.rmsDb, .001)

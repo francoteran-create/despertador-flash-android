@@ -6,6 +6,7 @@ from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("notebook", type=Path)
+parser.add_argument("--fsd50k", action="store_true", help="Prepare FSD50K directly from Kaggle mounts")
 args = parser.parse_args()
 source = Path(__file__).with_name("yamnet_transfer.py").read_text(encoding="utf-8")
 cell = f"""from pathlib import Path
@@ -23,6 +24,30 @@ runner.parent.mkdir(parents=True, exist_ok=True)
 runner.write_text({source!r}, encoding='utf-8')
 subprocess.run([sys.executable, str(runner), '--manifest', MANIFEST, '--yamnet', YAMNET,
                 '--yamnet-revision', YAMNET_REVISION, '--profile', PROFILE], check=True)
+"""
+if args.fsd50k:
+    preparation = Path(__file__).with_name("fsd50k_corpus.py").read_text(encoding="utf-8")
+    cell = f"""from pathlib import Path
+import os
+import subprocess
+import sys
+
+root = Path('/kaggle/input')
+work = Path('/kaggle/temp/aurora_hearing')
+work.mkdir(parents=True, exist_ok=True)
+(work / 'yamnet_transfer.py').write_text({source!r}, encoding='utf-8')
+(work / 'fsd50k_corpus.py').write_text({preparation!r}, encoding='utf-8')
+extractors = [item.parent for item in root.rglob('saved_model.pb')
+              if (item.parent / 'assets/yamnet_class_map.csv').is_file()]
+if len(extractors) != 1:
+    raise RuntimeError('Se esperaba un único YAMNet SavedModel montado')
+os.environ.setdefault('TF_NUM_INTEROP_THREADS', '2')
+os.environ.setdefault('TF_NUM_INTRAOP_THREADS', '4')
+subprocess.run([sys.executable, str(work / 'fsd50k_corpus.py'), '--input', str(root),
+                '--output', str(work / 'corpus')], check=True)
+subprocess.run([sys.executable, str(work / 'yamnet_transfer.py'), '--manifest',
+                str(work / 'corpus/manifest.csv'), '--yamnet', str(extractors[0]),
+                '--yamnet-revision', 'google/yamnet/tensorflow2/yamnet/1', '--profile', 'full'], check=True)
 """
 notebook = {"cells": [{"cell_type": "code", "id": "train-yamnet-head", "execution_count": None,
                        "metadata": {}, "outputs": [], "source": cell.splitlines(keepends=True)}],

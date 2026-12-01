@@ -121,15 +121,28 @@ internal object PersonalSoundFeatures {
     }
 
     fun match(sample: FloatArray, candidates: Map<String, List<FloatArray>>): String? {
+        if (!valid(sample)) return null
         val ranks = candidates.mapNotNull { (name, training) ->
-            if (training.size < minimumSamples) return@mapNotNull null
-            val scores = training.map { reference -> dot(reference, sample) }.sortedDescending()
-            // Two exemplars must agree; a single similar sample is weak evidence.
-            name to scores[1]
+            val usable = training.filter(::valid)
+            if (usable.size < minimumSamples) return@mapNotNull null
+            val scores = usable.map { dot(it, sample) }
+            var agreement = 0.0
+            for (first in usable.indices) {
+                for (second in first + 1 until usable.size) {
+                    if (dot(usable[first], usable[second]) >= .80) {
+                        agreement = maxOf(agreement, minOf(scores[first], scores[second]))
+                    }
+                }
+            }
+            name to agreement
         }.sortedByDescending { it.second }
         val first = ranks.firstOrNull() ?: return null
         return first.first.takeIf { first.second >= .88 && first.second - (ranks.getOrNull(1)?.second ?: 0.0) >= .07 }
     }
+
+    private fun valid(features: FloatArray): Boolean =
+        features.size == dimensions && features.all { it.isFinite() } &&
+            dot(features, features) in .99..1.01
 
     private fun dot(first: FloatArray, second: FloatArray): Double =
         first.indices.sumOf { (first[it] * second[it]).toDouble() }
