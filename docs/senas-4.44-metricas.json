@@ -1,0 +1,866 @@
+{
+  "seed": 3483,
+  "tensorflow": "2.19.1",
+  "labels": [
+    "hello",
+    "no",
+    "other",
+    "yes"
+  ],
+  "cohorts": {
+    "train": {
+      "participants": 27,
+      "clips": 96,
+      "by_label": {
+        "hello": 20,
+        "no": 24,
+        "other": 24,
+        "yes": 28
+      }
+    },
+    "val": {
+      "participants": 8,
+      "clips": 43,
+      "by_label": {
+        "hello": 12,
+        "no": 10,
+        "other": 4,
+        "yes": 17
+      }
+    },
+    "test": {
+      "participants": 8,
+      "clips": 82,
+      "by_label": {
+        "hello": 19,
+        "no": 23,
+        "other": 14,
+        "yes": 26
+      }
+    }
+  },
+  "confusion_columns": [
+    "rejected",
+    "hello",
+    "no",
+    "other",
+    "yes"
+  ],
+  "architectures": {
+    "tcn": {
+      "parameters": 12580,
+      "confidence": 0.75,
+      "margin": 0.28,
+      "validation": {
+        "clips": 43,
+        "correct": 34,
+        "wrong": 3,
+        "rejected": 3,
+        "unknown_rejected": 3,
+        "unknown_total": 4,
+        "confusion": [
+          [
+            1,
+            11,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            8,
+            0,
+            2
+          ],
+          [
+            3,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            2,
+            0,
+            0,
+            0,
+            15
+          ]
+        ]
+      },
+      "keras_test": {
+        "clips": 82,
+        "correct": 59,
+        "wrong": 6,
+        "rejected": 5,
+        "unknown_rejected": 12,
+        "unknown_total": 14,
+        "confusion": [
+          [
+            2,
+            17,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            0,
+            19,
+            0,
+            2
+          ],
+          [
+            12,
+            2,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            2,
+            0,
+            23
+          ]
+        ]
+      },
+      "fp32": {
+        "bytes": 53972,
+        "validation": {
+          "clips": 43,
+          "correct": 34,
+          "wrong": 3,
+          "rejected": 3,
+          "unknown_rejected": 3,
+          "unknown_total": 4,
+          "confusion": [
+            [
+              1,
+              11,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              8,
+              0,
+              2
+            ],
+            [
+              3,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              2,
+              0,
+              0,
+              0,
+              15
+            ]
+          ]
+        },
+        "test": {
+          "clips": 82,
+          "correct": 59,
+          "wrong": 6,
+          "rejected": 5,
+          "unknown_rejected": 12,
+          "unknown_total": 14,
+          "confusion": [
+            [
+              2,
+              17,
+              0,
+              0,
+              0
+            ],
+            [
+              2,
+              0,
+              19,
+              0,
+              2
+            ],
+            [
+              12,
+              2,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              2,
+              0,
+              23
+            ]
+          ]
+        },
+        "median_ms": 0.006112000050961797,
+        "p95_ms": 0.007403750049661541
+      },
+      "fp16": {
+        "bytes": 29776,
+        "validation": {
+          "clips": 43,
+          "correct": 34,
+          "wrong": 3,
+          "rejected": 3,
+          "unknown_rejected": 3,
+          "unknown_total": 4,
+          "confusion": [
+            [
+              1,
+              11,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              8,
+              0,
+              2
+            ],
+            [
+              3,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              2,
+              0,
+              0,
+              0,
+              15
+            ]
+          ]
+        },
+        "test": {
+          "clips": 82,
+          "correct": 59,
+          "wrong": 6,
+          "rejected": 5,
+          "unknown_rejected": 12,
+          "unknown_total": 14,
+          "confusion": [
+            [
+              2,
+              17,
+              0,
+              0,
+              0
+            ],
+            [
+              2,
+              0,
+              19,
+              0,
+              2
+            ],
+            [
+              12,
+              2,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              2,
+              0,
+              23
+            ]
+          ]
+        },
+        "median_ms": 0.005981499953122693,
+        "p95_ms": 0.006519850046515785
+      }
+    },
+    "gru": {
+      "parameters": 8340,
+      "confidence": 0.85,
+      "margin": 0.28,
+      "validation": {
+        "clips": 43,
+        "correct": 32,
+        "wrong": 2,
+        "rejected": 5,
+        "unknown_rejected": 4,
+        "unknown_total": 4,
+        "confusion": [
+          [
+            2,
+            10,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            8,
+            0,
+            1
+          ],
+          [
+            4,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            1,
+            0,
+            0,
+            14
+          ]
+        ]
+      },
+      "keras_test": {
+        "clips": 82,
+        "correct": 52,
+        "wrong": 4,
+        "rejected": 13,
+        "unknown_rejected": 13,
+        "unknown_total": 14,
+        "confusion": [
+          [
+            5,
+            14,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            2,
+            18,
+            0,
+            0
+          ],
+          [
+            13,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            5,
+            0,
+            1,
+            0,
+            20
+          ]
+        ]
+      },
+      "fp32": {
+        "bytes": 94660,
+        "validation": {
+          "clips": 43,
+          "correct": 32,
+          "wrong": 2,
+          "rejected": 5,
+          "unknown_rejected": 4,
+          "unknown_total": 4,
+          "confusion": [
+            [
+              2,
+              10,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              8,
+              0,
+              1
+            ],
+            [
+              4,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              2,
+              1,
+              0,
+              0,
+              14
+            ]
+          ]
+        },
+        "test": {
+          "clips": 82,
+          "correct": 52,
+          "wrong": 4,
+          "rejected": 13,
+          "unknown_rejected": 13,
+          "unknown_total": 14,
+          "confusion": [
+            [
+              5,
+              14,
+              0,
+              0,
+              0
+            ],
+            [
+              3,
+              2,
+              18,
+              0,
+              0
+            ],
+            [
+              13,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              5,
+              0,
+              1,
+              0,
+              20
+            ]
+          ]
+        },
+        "median_ms": 0.013987499983159069,
+        "p95_ms": 0.01480020001736193
+      },
+      "fp16": {
+        "bytes": 79372,
+        "validation": {
+          "clips": 43,
+          "correct": 32,
+          "wrong": 2,
+          "rejected": 5,
+          "unknown_rejected": 4,
+          "unknown_total": 4,
+          "confusion": [
+            [
+              2,
+              10,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              8,
+              0,
+              1
+            ],
+            [
+              4,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              2,
+              1,
+              0,
+              0,
+              14
+            ]
+          ]
+        },
+        "test": {
+          "clips": 82,
+          "correct": 52,
+          "wrong": 4,
+          "rejected": 13,
+          "unknown_rejected": 13,
+          "unknown_total": 14,
+          "confusion": [
+            [
+              5,
+              14,
+              0,
+              0,
+              0
+            ],
+            [
+              3,
+              2,
+              18,
+              0,
+              0
+            ],
+            [
+              13,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              5,
+              0,
+              1,
+              0,
+              20
+            ]
+          ]
+        },
+        "median_ms": 0.014758499958134053,
+        "p95_ms": 0.017243350009721325
+      }
+    },
+    "lstm": {
+      "parameters": 9636,
+      "confidence": 0.92,
+      "margin": 0.28,
+      "validation": {
+        "clips": 43,
+        "correct": 29,
+        "wrong": 2,
+        "rejected": 8,
+        "unknown_rejected": 4,
+        "unknown_total": 4,
+        "confusion": [
+          [
+            4,
+            8,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            8,
+            0,
+            1
+          ],
+          [
+            4,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            0,
+            1,
+            0,
+            13
+          ]
+        ]
+      },
+      "keras_test": {
+        "clips": 82,
+        "correct": 50,
+        "wrong": 9,
+        "rejected": 10,
+        "unknown_rejected": 13,
+        "unknown_total": 14,
+        "confusion": [
+          [
+            4,
+            14,
+            1,
+            0,
+            0
+          ],
+          [
+            3,
+            1,
+            16,
+            0,
+            3
+          ],
+          [
+            13,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            3,
+            0,
+            3,
+            0,
+            20
+          ]
+        ]
+      },
+      "fp32": {
+        "bytes": 91628,
+        "validation": {
+          "clips": 43,
+          "correct": 29,
+          "wrong": 2,
+          "rejected": 8,
+          "unknown_rejected": 4,
+          "unknown_total": 4,
+          "confusion": [
+            [
+              4,
+              8,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              8,
+              0,
+              1
+            ],
+            [
+              4,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              3,
+              0,
+              1,
+              0,
+              13
+            ]
+          ]
+        },
+        "test": {
+          "clips": 82,
+          "correct": 50,
+          "wrong": 9,
+          "rejected": 10,
+          "unknown_rejected": 13,
+          "unknown_total": 14,
+          "confusion": [
+            [
+              4,
+              14,
+              1,
+              0,
+              0
+            ],
+            [
+              3,
+              1,
+              16,
+              0,
+              3
+            ],
+            [
+              13,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              3,
+              0,
+              3,
+              0,
+              20
+            ]
+          ]
+        },
+        "median_ms": 0.012661499965815892,
+        "p95_ms": 0.015344450008569767
+      },
+      "fp16": {
+        "bytes": 73340,
+        "validation": {
+          "clips": 43,
+          "correct": 29,
+          "wrong": 2,
+          "rejected": 8,
+          "unknown_rejected": 4,
+          "unknown_total": 4,
+          "confusion": [
+            [
+              4,
+              8,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              8,
+              0,
+              1
+            ],
+            [
+              4,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              3,
+              0,
+              1,
+              0,
+              13
+            ]
+          ]
+        },
+        "test": {
+          "clips": 82,
+          "correct": 50,
+          "wrong": 9,
+          "rejected": 10,
+          "unknown_rejected": 13,
+          "unknown_total": 14,
+          "confusion": [
+            [
+              4,
+              14,
+              1,
+              0,
+              0
+            ],
+            [
+              3,
+              1,
+              16,
+              0,
+              3
+            ],
+            [
+              13,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              3,
+              0,
+              3,
+              0,
+              20
+            ]
+          ]
+        },
+        "median_ms": 0.012646500010760064,
+        "p95_ms": 0.013285649930594445
+      }
+    }
+  },
+  "chosen_by_validation": "gru-fp16",
+  "novel_thankyou": {
+    "participants": 7,
+    "result": {
+      "clips": 10,
+      "correct": 0,
+      "wrong": 0,
+      "rejected": 0,
+      "unknown_rejected": 10,
+      "unknown_total": 10,
+      "confusion": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          10,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "latency": {
+      "median_ms": 0.015495500008455565,
+      "p95_ms": 0.04678485000795258
+    }
+  },
+  "host_landmarkers": {
+    "holistic": {
+      "detector": "holistic",
+      "bytes": 13683609,
+      "host_peak_rss_mib": 262.30078125,
+      "reports": [
+        {
+          "fixture": "sample_holistic.png",
+          "hand_frames": 24,
+          "frames": 24,
+          "median_ms": 143.99272799994378
+        },
+        {
+          "fixture": "cat.jpg",
+          "hand_frames": 5,
+          "frames": 24,
+          "median_ms": 129.13008600003195
+        }
+      ]
+    },
+    "hands": {
+      "detector": "hands",
+      "bytes": 7819105,
+      "host_peak_rss_mib": 183.2421875,
+      "reports": [
+        {
+          "fixture": "sample_holistic.png",
+          "hand_frames": 24,
+          "frames": 24,
+          "median_ms": 75.04405300005601
+        },
+        {
+          "fixture": "cat.jpg",
+          "hand_frames": 0,
+          "frames": 24,
+          "median_ms": 26.21898399991096
+        }
+      ]
+    }
+  }
+}

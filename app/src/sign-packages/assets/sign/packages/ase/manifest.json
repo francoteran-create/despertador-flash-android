@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "language": "ase",
+  "task": "isolated-signs",
+  "labels": [
+    "hello",
+    "no",
+    "other",
+    "yes"
+  ],
+  "threshold": 0.85,
+  "margin": 0.28,
+  "architecture": "gru-fp16",
+  "sha256": "d88eae1b68eb68275286382a65e0df84db1682e536f4dd87c9b3bd65d7ee8265",
+  "license": "CC-BY-4.0"
+}

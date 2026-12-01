@@ -1,0 +1,9 @@
+AURORA 4.44 — paquete experimental ASL de señas aisladas
+Pesos: entrenados por AURORA. No se incluyen imágenes, videos ni coordenadas de participantes.
+Entrenamiento derivado de PopSign ASL v1.0, Georgia Institute of Technology y Deaf Professional Arts Network.
+Fuente: https://signdata.cc.gatech.edu/view/datasets/popsign_v1_0/
+Referencia: So, Sridhar, Deshpande, et al., PopSign ASL v1.0, NeurIPS 2023.
+Licencia de origen y atribución de los pesos derivados: CC BY 4.0.
+https://creativecommons.org/licenses/by/4.0/
+Transformaciones: extracción de coordenadas, selección de secuencias, entrenamiento, conversión LiteRT y cuantización si corresponde.
+Uso: vocabulario de señas aisladas. No identifica personas.

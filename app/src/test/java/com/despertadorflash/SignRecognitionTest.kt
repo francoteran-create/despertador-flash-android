@@ -89,4 +89,80 @@ class SignRecognitionTest {
         assertEquals("AB C", draft.append("AB ", "C"))
         assertEquals("AB C gracias", draft.append("AB C", "gracias"))
     }
+
+    @Test fun dictionaryRoundTripsMotionAndMessagesAndCanBeDeletedAfterReopen() {
+        val store = object : SignDictionaryStore {
+            var bytes: ByteArray? = null
+            override fun load() = bytes?.inputStream()?.let(SignDictionaryCodec::read) ?: SignDictionary()
+            override fun save(dictionary: SignDictionary) {
+                bytes = if (dictionary.examples.isEmpty() && dictionary.favorites.isEmpty()) null
+                else java.io.ByteArrayOutputStream().also { SignDictionaryCodec.write(it, dictionary) }.toByteArray()
+            }
+        }
+        val first = SignSession(store = store)
+        val run = first.resetSignal()
+        repeat(4) { example ->
+            assertTrue(first.teach("¿Me ayudás? Estoy buscando el andén."))
+            (0..21).forEach { step ->
+                first.update(run, SignFrame(4000L * example + step * 100L,
+                    FloatArray(62) { .4f }, null, null))
+            }
+        }
+        assertTrue(first.addFavorite("Necesito que me escribas lo que dijiste."))
+        val reopened = SignSession(store = store)
+        assertEquals(listOf("Necesito que me escribas lo que dijiste."), reopened.favorites())
+        val message = "¿Me ayudás? Estoy buscando el andén."
+        assertEquals(mapOf(message to 4), reopened.labels())
+        assertTrue(reopened.rename(message, "¿Dónde está el andén?"))
+        val runTwo = reopened.resetSignal()
+        val result = (0..24).mapNotNull { step ->
+            reopened.update(runTwo, SignFrame(step * 100L, FloatArray(62) { .4f }, null, null))?.token
+        }
+        assertEquals(listOf("¿Dónde está el andén?"), result)
+        assertTrue(reopened.clearAll())
+        assertNull(store.bytes)
+        assertTrue(SignSession(store = store).labels().isEmpty())
+    }
+
+    @Test fun aFailedStorageUpdateLeavesPriorDataIntact() {
+        val store = object : SignDictionaryStore {
+            override fun load() = SignDictionary(favorites = listOf("Hola"))
+            override fun save(dictionary: SignDictionary) = throw java.io.IOException("disk")
+        }
+        val session = SignSession(store = store)
+        assertFalse(session.addFavorite("Chau"))
+        assertFalse(session.clearAll())
+        assertEquals(listOf("Hola"), session.favorites())
+    }
+
+    @Test fun ambiguityOffersAlternativesAndNeverAppendsAutomatically() {
+        val packageUnderTest = PersonalSignPackage()
+        for (label in listOf("uno", "dos")) repeat(3) { packageUnderTest.teach(label, sample()) }
+        val prediction = packageUnderTest.predict(listOf(sample()))
+        assertNull(prediction.accepted)
+        assertEquals(setOf("uno", "dos"), prediction.options.toSet())
+        val draft = SignDraft()
+        val wrong = draft.append("Ahora", "uno")
+        assertEquals("Ahora dos", draft.replaceLast(wrong, "dos"))
+        assertEquals("Ahora", draft.undo("Ahora dos"))
+        assertEquals("Otro texto", draft.undo("Otro texto"))
+    }
+
+    @Test fun trainedClassifierRejectsUnknownAndLowMarginsAndEncodesTwoHands() {
+        val encoded = requireNotNull(SignTemporalInput.encode(sample().map {
+            it.copy(left = FloatArray(62) { .2f }, right = FloatArray(62) { .4f })
+        }))
+        assertEquals(20 * 126, encoded.size)
+        assertEquals(.2f, encoded[0], .001f)
+        assertEquals(1f, encoded[62], .001f)
+        assertEquals(.4f, encoded[63], .001f)
+        assertEquals(1f, encoded[125], .001f)
+        val labels = listOf("Hola", "No", "other", "Sí")
+        fun decision(vararg score: Float) = SignTemporalInput.decide(score, labels, 2, .58f, .25f)
+        assertEquals("Hola", decision(.90f, .05f, .04f, .01f).accepted)
+        assertTrue(decision(.20f, .05f, .74f, .01f).options.isEmpty())
+        val ambiguous = decision(.59f, .37f, .03f, .01f)
+        assertNull(ambiguous.accepted)
+        assertEquals(listOf("Hola", "No"), ambiguous.options)
+    }
 }

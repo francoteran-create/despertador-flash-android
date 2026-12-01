@@ -27,7 +27,7 @@ from reportlab.platypus import (
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/"dist"
 REPO="francoteran-create/despertador-flash-android"
-BASE_BRANCH="aurora-4.42-audio-y-juegos"
+BASE_BRANCH="aurora-4.43-sign-intelligence"
 BASE_APK_BYTES=143562983
 AUDITED_BRANCH="aurora-sense-precision-2026-11-10"
 
@@ -58,7 +58,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
         paragraph("AURORA | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.43 · Señas experimentales offline",small),
+        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.44 · Sign Intelligence 2.0",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -91,20 +91,19 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     story.append(table)
     current_bytes = apk.stat().st_size
     reduction = (1 - current_bytes / BASE_APK_BYTES) * 100
-    delta = current_bytes - 99_520_594
-    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de la APK 4.42 publicada: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
+    delta = current_bytes - 114_216_213
+    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de la APK 4.43 publicada: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
     add("Derivados WebP de 720 × 900, calidad 94 con conversión Sharp YUV. Los 32 originales de 1080 × 1350 quedan en el commit base db8ed5d. Comparación digital a 432 × 540 sobre el contenido: PSNR mínimo 34,27 dB y mediana 36,17 dB.")
     add("R8 y resource shrinking se evaluaron por composición. DEX, tabla y recursos sumaban cerca de 13,5 MB antes del piloto, mientras que las bibliotecas nativas ocupaban 69,6 MB. La entrega conserva el empaquetado probado de los motores. Se requiere validación Android de JNI, traducción, OCR y audio antes de activar shrinking.")
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
     add("Pendiente ejecutar las pruebas instrumentadas y validar el perfil, TalkBack y el hardware en Samsung Galaxy S9+ con Android 10.")
     head("2 | YA IMPLEMENTADO Y COMPILADO")
-    item("SEÑAS 4.43", "CameraX frontal o trasera y MediaPipe Holistic con inferencia local. Detecta ambas manos, ancla el movimiento al torso y añade un conjunto reducido de expresiones cuando están disponibles. El usuario enseña tres muestras por etiqueta. El reconocedor de secuencias rechaza coincidencias débiles o ambiguas, y una seña mantenida no se vuelve a agregar.")
-    item("COMUNICACIÓN", "Texto grande y editable, lectura mediante una voz Android instalada que no requiere red, copiar, compartir texto con confirmación voluntaria, borrar y vista horizontal. Se detiene la cámara al salir u ocultar la actividad. Las muestras quedan en memoria durante la pantalla. No se guardan imágenes ni videos.")
-    item("MODELOS Y LICENCIAS", "MediaPipe Holistic oficial de 13.683.609 bytes, FP16, con licencia de pesos Apache-2.0 publicada por LiteRT y código Apache-2.0. Los datos de entrenamiento del detector no se redistribuyen y su inventario público es parcial. No se encontró un paquete lingüístico de signos o frases con licencia y procedencia suficientes para incluirlo. Único modo disponible: señas aisladas y letras enseñadas por la persona, sin atribuirlas a una lengua.")
-    add("El código de MediaPipe Tasks 1.2.2 en esta APK usa su registrador inerte en lugar del cliente de telemetría. El modelo, los binarios JNI y el motor YAMNet se conservan. Siguen pendientes la prueba de modo avión en Android, latencia y FPS en Galaxy S9+, memoria y batería en uso sostenido, y evaluación lingüística con firmantes independientes.")
-    add("En host x86-64, dos fotos de personas repetidas como 24 fotogramas cada una pasaron el filtro humano. El control negativo de 24 fotogramas fue descartado. Medianas del detector en personas de 22,0 y 21,9 ms; pico RSS del proceso Python de 322,2 MiB. Los ensayos de secuencias, ausencia y no repetición usaron puntos sintéticos. No se midió precisión con señas reales ni latencia, FPS, batería o memoria en un teléfono.")
-    add("La detección de puntos, el reconocimiento personal, el deletreo enseñado y la traducción de frases se distinguen en docs/senas-4.43.md, con fuentes, licencias y alternativas temporales.")
+    item("ASL 4.44", "Paquete experimental offline de tres señas aisladas: Hola, Sí y No. La clase de rechazo se entrenó con otra seña. El modelo GRU FP16 pesa 79.372 bytes. Usa 20 pasos de coordenadas de ambas manos con referencia de hombros. La inferencia local usa LiteRT, un hilo, umbral 0,85, margen 0,28 y confirmación temporal para evitar emisiones repetidas.")
+    item("DICCIONARIO Y COMUNICACIÓN", "Hasta 16 entradas con etiquetas de hasta 240 caracteres, mín. 3 y hasta 6 muestras por entrada. Características y mensajes frecuentes se guardan en un archivo privado excluido de respaldos. Se puede añadir muestras, editar o borrar entradas, o eliminar todos los datos del traductor. El mensaje sigue editable, con alternativas, deshacer, voz local, vista horizontal y confirmación antes del selector de aplicaciones, incluido WhatsApp si está instalado.")
+    item("VALIDACIÓN EN HOST", "PopSign oficial. 96 clips y 27 participantes de entrenamiento, 43 y 8 de validación, 82 y 8 de prueba sin intersección de participantes. El GRU FP16 acertó 14/19 Hola, 18/23 No y 20/26 Sí, rechazó 13 de las 68 señas objetivo y produjo tres sustituciones. Rechazó 13/14 de la clase de rechazo y 10/10 de una seña ajena al entrenamiento. Son clips recortados, sin prueba de cámara en vivo.")
+    item("VARIANTES Y LICENCIAS", "Se entrenaron y convirtieron TCN, GRU y LSTM con TensorFlow y LiteRT. Se eligió el GRU por el criterio conservador de validación y FP16 por tamaño e igualdad de decisiones en el conjunto medido. PopSign original y pesos derivados bajo CC BY 4.0 con atribución, sin distribuir videos o coordenadas de participantes. MediaPipe y LiteRT se documentan aparte. Datos Kaggle sujetos a acceso. Véase docs/senas-4.44.md.")
+    add("El paquete es independiente y puede omitirse al compilar. Se mantienen MediaPipe Holistic y el registrador inerte de la versión anterior. Siguen pendientes el deletreo automático, la traducción de frases, la ampliación del vocabulario y la verificación en modo avión, Galaxy S9+, latencia de extremo a extremo, FPS, PSS, temperatura y batería.")
     item("CAPTURA 4.42", "El botón de altavoz alterna la fuente VOICE_COMMUNICATION con salida de comunicación por altavoz. Usa setCommunicationDevice en Android 12 y posteriores y speakerphone en Android 10 y 11. Reinicia el micrófono dentro de la sesión, entrega PCM sólo a YAMNet y libera efectos, grabador y modo al terminar. Admite PCM de 16 bits cuando la fuente no abre en flotante.")
     item("LABORATORIO 4.42", "Cambia fuente, ganancia automática, supresión de ruido y micrófono preferido si Android lo permite. Informa fuente activa, entrada real, micrófonos expuestos y salida de comunicación. Registra distancia ingresada, RMS, pico, clipping y confirmaciones de la etiqueta en tablas de sesión sin audio.")
     item("TATETÍ", "Partidas en tablero 3×3 neón, de a dos o contra IA fácil, media e imposible. Minimax en la última, marcador local y animación de victoria y empate.")
@@ -303,7 +302,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         "preparacion comercial 20%. Validar en dispositivos reales.")
     head("5 | PRUEBA SIGUIENTE EN GALAXY S9+")
     for line in [
-        "Instalar AURORA 4.43 BETA ARM64. Si Android rechaza la actualización por firma, exportar ajustes antes de desinstalar la beta anterior; no tocar la estable.",
+        "Instalar AURORA 4.44 BETA ARM64. Si Android rechaza la actualización por firma, exportar ajustes antes de desinstalar la beta anterior; no tocar la estable.",
         "COMUNICAR > SENTIR LA MUSICA: autorizar microfono; "
         "probar música con graves cercanos y vibración.",
         "MUSICA: elegir SUAVE, MEDIO y FUERTE; verificar "
@@ -450,13 +449,13 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         canvas.line(18*mm,14*mm,w-18*mm,14*mm)
         canvas.setFont("Helvetica",7)
         canvas.setFillColor(grey)
-        canvas.drawString(18*mm,10*mm,"AURORA - 4.43 BETA - Proyecto Cero")
+        canvas.drawString(18*mm,10*mm,"AURORA - 4.44 BETA - Proyecto Cero")
         canvas.drawRightString(w-18*mm,10*mm,"Página "+str(pdf.page))
         canvas.restoreState()
     doc=SimpleDocTemplate(
         str(path),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=17*mm,bottomMargin=20*mm,
-        title="AURORA MASTER 4.43 - Estado, compilado y planificación")
+        title="AURORA MASTER 4.44 - Estado, compilado y planificación")
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
 
 def test_evidence() -> str:
@@ -486,7 +485,7 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.43-sign-intelligence-beta":
+    if not version or version[1] != "4.44-sign-intelligence-2-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
@@ -503,6 +502,17 @@ def main():
             raise RuntimeError("La APK incluye el cliente remoto de MediaPipe")
         apk.getinfo("assets/sign/APACHE-2.0.txt")
         apk.getinfo("assets/sign/NOTICE.txt")
+        ase = "assets/sign/packages/ase/"
+        source_ase = ROOT / "app/src/sign-packages/assets/sign/packages/ase"
+        descriptor = json.loads(apk.read(ase + "manifest.json"))
+        if (descriptor.get("schema") != 1 or descriptor.get("language") != "ase"
+                or descriptor.get("license") != "CC-BY-4.0" or set(descriptor.get("labels", [])) != {"hello", "no", "yes", "other"}):
+            raise RuntimeError("El manifiesto del paquete ASL es inválido")
+        if hashlib.sha256(apk.read(ase + "model.tflite")).hexdigest() != descriptor["sha256"]:
+            raise RuntimeError("Los pesos ASL no coinciden con su manifiesto")
+        for item in ("manifest.json", "model.tflite", "NOTICE.txt"):
+            if apk.read(ase + item) != (source_ase / item).read_bytes():
+                raise RuntimeError(f"El paquete ASL contiene un archivo inesperado: {item}")
         for engine in (b"TatetiBoard", b"SnakeGame", b"NeonBlocks"):
             symbol = b"Lcom/despertadorflash/" + engine + b";"
             if not any(symbol in dex for dex in dex_files):
@@ -536,11 +546,11 @@ def main():
     evidence = test_evidence()
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "AURORA_4_43_SIGN_INTELLIGENCE_ARM64.zip"
-    apk_name = "AURORA_4_43_ARM64.apk"
+    target = OUT / "AURORA_4_44_SIGN_INTELLIGENCE_2_ARM64.zip"
+    apk_name = "AURORA_4_44_ARM64.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
-        pdf = staging / "AURORA_4_43_MASTER.pdf"
+        pdf = staging / "AURORA_4_44_MASTER.pdf"
         create_master(pdf, commit, branch, version[1], built[0], evidence)
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")

@@ -13,9 +13,12 @@ internal data class SignFrame(
     val hasHands get() = left != null || right != null
 }
 
+internal data class SignPrediction(val accepted: String?, val options: List<String> = emptyList())
+
 internal interface SignLanguagePackage {
     val language: SignLanguageId
     fun identify(windows: List<List<SignFrame>>): String?
+    fun predict(windows: List<List<SignFrame>>) = SignPrediction(identify(windows))
 }
 
 /** Keeps the human anchor through short face occlusions without treating a hand-like shape as a signer. */
@@ -34,39 +37,48 @@ internal class PersonalSignPackage : SignLanguagePackage {
     private val templates = linkedMapOf<String, MutableList<List<SignFrame>>>()
 
     fun labels() = templates.mapValues { it.value.size }.toMap()
+    fun snapshot(): SignExamples = templates.mapValues { (_, samples) -> samples.toList() }
+    fun restore(examples: SignExamples) {
+        templates.clear()
+        examples.forEach { (label, values) -> templates[label] = values.toMutableList() }
+    }
 
     fun teach(label: String, frames: List<SignFrame>): Boolean {
-        if (frames.size < 6 || frames.last().time - frames.first().time < 500 ||
+        if (label.isBlank() || label.length > SignDictionary.maxText || frames.size < 6 || frames.last().time - frames.first().time < 500 ||
             frames.zipWithNext().any { (first, second) -> second.time - first.time > 450 } ||
             frames.count { it.hasHands } < frames.size * .75) return false
         if (label !in templates && templates.size >= maxLabels) return false
         val entries = templates.getOrPut(label) { mutableListOf() }
-        if (entries.size == samplesRequired) entries.removeAt(0)
+        if (entries.size == maxSamples) entries.removeAt(0)
         entries.add(resample(frames))
         return true
     }
 
-    override fun identify(windows: List<List<SignFrame>>): String? {
+    override fun identify(windows: List<List<SignFrame>>) = predict(windows).accepted
+
+    override fun predict(windows: List<List<SignFrame>>): SignPrediction {
         val eligible = templates.filterValues { it.size >= samplesRequired }
-        if (eligible.isEmpty()) return null
+        if (eligible.isEmpty()) return SignPrediction(null)
         val candidates = windows.filter { it.size >= 6 && it.count(SignFrame::hasHands) >= it.size * .75 }
             .map(::resample)
-        if (candidates.isEmpty()) return null
+        if (candidates.isEmpty()) return SignPrediction(null)
         val ranking = eligible.map { (label, variants) ->
             // Two independent examples must agree. A single close sample is insufficient.
             label to candidates.minOf { window -> variants.map { distance(window, it) }.sorted()[1] }
         }.sortedBy { it.second }
         val best = ranking.first()
         val runnerUp = ranking.getOrNull(1)?.second
-        return best.first.takeIf { best.second <= .18f && (runnerUp == null || runnerUp - best.second >= .065f) }
+        val accepted = best.first.takeIf { best.second <= .18f && (runnerUp == null || runnerUp - best.second >= .065f) }
+        val alternatives = ranking.filter { it.second <= .22f && it.second - best.second <= .09f }
+            .take(3).map { it.first }
+        return SignPrediction(accepted, alternatives)
     }
-
-    fun clear() = templates.clear()
 
     companion object {
         const val samplesRequired = 3
-        const val maxLabels = 10
-        private const val steps = 12
+        const val maxLabels = 16
+        const val maxSamples = 6
+        const val steps = 12
 
         private fun resample(frames: List<SignFrame>): List<SignFrame> {
             var index = 0
@@ -162,16 +174,30 @@ internal class SignReleaseGate {
     }
 }
 
-internal enum class SignSampleResult { SAVED, INSUFFICIENT }
+internal enum class SignSampleResult { SAVED, INSUFFICIENT, STORAGE_FAILURE }
 internal enum class SignSamplePhase { PREPARE, RECORD }
 
 internal data class SignObservation(
     val hands: Boolean, val token: String? = null, val phase: SignSamplePhase? = null,
-    val sampleResult: SignSampleResult? = null, val matched: Boolean? = null
+    val sampleResult: SignSampleResult? = null, val matched: Boolean? = null, val options: List<String>? = null
 )
 
-internal class SignSession(additionalPackages: List<SignLanguagePackage> = emptyList()) {
+internal class SignSession(
+    additionalPackages: List<SignLanguagePackage> = emptyList(),
+    private val store: SignDictionaryStore? = null
+) {
     private val personal = PersonalSignPackage()
+    private var dictionary = SignDictionary()
+    var storageAvailable = true
+        private set
+
+    init {
+        try {
+            store?.load()?.let { dictionary = it; personal.restore(it.examples) }
+        } catch (_: Exception) {
+            storageAvailable = false
+        }
+    }
     val packages: List<SignLanguagePackage> = (listOf(personal) + additionalPackages).distinctBy { it.language }
     private var selected = packages.first()
     private val rolling = ArrayDeque<SignFrame>()
@@ -182,13 +208,14 @@ internal class SignSession(additionalPackages: List<SignLanguagePackage> = empty
 
     private data class Sample(val label: String, var started: Long? = null, val frames: MutableList<SignFrame> = mutableListOf())
 
-    @Synchronized fun canTeach(label: String) = label.isNotBlank() &&
+    @Synchronized fun canTeach(label: String) = storageAvailable && label.isNotBlank() && label.length <= SignDictionary.maxText &&
         (label in personal.labels() || personal.labels().size < PersonalSignPackage.maxLabels)
 
     @Synchronized fun teach(label: String): Boolean {
-        if (sample != null || !canTeach(label)) return false
+        val cleaned = label.trim()
+        if (sample != null || !canTeach(cleaned)) return false
         rolling.clear()
-        sample = Sample(label.trim())
+        sample = Sample(cleaned)
         return true
     }
 
@@ -208,9 +235,44 @@ internal class SignSession(additionalPackages: List<SignLanguagePackage> = empty
         return generation
     }
 
-    @Synchronized fun clear() {
+    @Synchronized fun favorites() = dictionary.favorites
+
+    @Synchronized fun addFavorite(text: String): Boolean {
+        val clean = text.trim()
+        if (clean.isEmpty() || clean.length > SignDictionary.maxText) return false
+        return commit(dictionary.copy(favorites = (listOf(clean) + dictionary.favorites)
+            .distinct().take(SignDictionary.maxFavorites)))
+    }
+
+    @Synchronized fun deleteFavorite(text: String) =
+        commit(dictionary.copy(favorites = dictionary.favorites - text))
+
+    @Synchronized fun rename(old: String, new: String): Boolean {
+        val clean = new.trim()
+        val examples = dictionary.examples[old] ?: return false
+        if (clean.isEmpty() || clean.length > SignDictionary.maxText || clean in dictionary.examples && clean != old) return false
+        return commit(dictionary.copy(examples = dictionary.examples - old + (clean to examples)))
+    }
+
+    @Synchronized fun delete(text: String) = commit(dictionary.copy(examples = dictionary.examples - text))
+
+    @Synchronized fun clear(): Boolean {
         resetSignal()
-        personal.clear()
+        return commit(dictionary.copy(examples = emptyMap()))
+    }
+
+    @Synchronized fun clearAll(): Boolean {
+        resetSignal()
+        return commit(SignDictionary(), allowRepair = true)
+    }
+
+    private fun commit(value: SignDictionary, allowRepair: Boolean = false): Boolean {
+        if (!storageAvailable && !allowRepair) return false
+        try { store?.save(value) } catch (_: Exception) { return false }
+        dictionary = value
+        storageAvailable = true
+        personal.restore(value.examples)
+        return true
     }
 
     @Synchronized fun update(run: Long, frame: SignFrame): SignObservation? {
@@ -221,8 +283,11 @@ internal class SignSession(additionalPackages: List<SignLanguagePackage> = empty
             active.frames.add(frame)
             if (frame.time - started < 2000) return SignObservation(frame.hasHands, phase = SignSamplePhase.RECORD)
             sample = null
-            val learned = personal.teach(active.label, active.frames)
-            return SignObservation(frame.hasHands, sampleResult = if (learned) SignSampleResult.SAVED else SignSampleResult.INSUFFICIENT)
+            if (!personal.teach(active.label, active.frames))
+                return SignObservation(frame.hasHands, sampleResult = SignSampleResult.INSUFFICIENT)
+            val saved = commit(dictionary.copy(examples = personal.snapshot()))
+            if (!saved) personal.restore(dictionary.examples)
+            return SignObservation(frame.hasHands, sampleResult = if (saved) SignSampleResult.SAVED else SignSampleResult.STORAGE_FAILURE)
         }
         if (rolling.lastOrNull()?.let { frame.time - it.time > 450 } == true) {
             rolling.clear()
@@ -240,21 +305,39 @@ internal class SignSession(additionalPackages: List<SignLanguagePackage> = empty
                 it.isNotEmpty() && frame.time - it.first().time >= duration - 250
             }
         }
-        val label = selected.identify(windows)
-        val token = gate.hear(label, true, frame.time)
-        return SignObservation(true, token, matched = label != null)
+        val prediction = selected.predict(windows)
+        val token = gate.hear(prediction.accepted, true, frame.time)
+        return SignObservation(true, token, matched = prediction.accepted != null, options = prediction.options)
     }
 }
 
 internal class SignDraft {
     private var previousToken: String? = null
+    private var previousDraft: String? = null
+    private var tokenStart = -1
 
     fun append(draft: String, token: String): String {
         val joinsLetters = previousToken?.let { it.length == 1 && draft.endsWith(it) } == true && token.length == 1
         previousToken = token
         val separator = if (draft.isEmpty() || draft.last().isWhitespace() || joinsLetters) "" else " "
+        previousDraft = draft
+        tokenStart = draft.length + separator.length
         return (draft + separator + token).take(4000)
     }
 
-    fun edited() { previousToken = null }
+    fun undo(draft: String): String {
+        val result = if (ownsLast(draft)) previousDraft ?: draft else draft
+        edited()
+        return result
+    }
+
+    fun replaceLast(draft: String, token: String): String {
+        if (!ownsLast(draft)) return draft
+        previousToken = token
+        return (draft.take(tokenStart) + token).take(4000)
+    }
+
+    private fun ownsLast(draft: String) = tokenStart in 0..draft.length && draft.substring(tokenStart) == previousToken
+
+    fun edited() { previousToken = null; previousDraft = null; tokenStart = -1 }
 }
