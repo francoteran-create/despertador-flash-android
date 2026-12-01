@@ -7,6 +7,7 @@ import json
 import re
 import zipfile
 from pathlib import Path
+from time import perf_counter_ns
 
 LABELS = ("alarm", "doorbell", "door_knock", "car_horn", "dog_bark", "baby_cry")
 LICENSES = {"CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "AURORA-CONSENT"}
@@ -44,7 +45,7 @@ def load_manifest(manifest):
     return rows
 
 
-def extract(model, rows):
+def extract(model, rows, class_columns=None):
     import io
     import math
     import numpy as np
@@ -52,7 +53,7 @@ def extract(model, rows):
     from scipy.signal import resample_poly
     import tensorflow as tf
 
-    features, targets = [], []
+    features, targets, baseline = [], [], []
     for path, labels, digest in rows:
         with path.open("rb") as stream:
             audio = stream.read(32 * 1024 * 1024 + 1)
@@ -66,13 +67,16 @@ def extract(model, rows):
             waveform = waveform.mean(axis=1)
         factor = math.gcd(rate, 16000)
         waveform = resample_poly(waveform, 16000 // factor, rate // factor)
-        _, embeddings, _ = model(tf.convert_to_tensor(waveform, dtype=tf.float32))
+        raw_scores, embeddings, _ = model(tf.convert_to_tensor(waveform, dtype=tf.float32))
+        if class_columns is not None:
+            raw = np.asarray(raw_scores)
+            baseline.append([float(raw[:, columns].max()) for columns in class_columns])
         vectors = np.asarray(embeddings)
         if vectors.ndim != 2 or vectors.shape[1] != 1024 or not len(vectors) or not np.isfinite(vectors).all():
             raise ValueError("Salida de embeddings YAMNet incompatible")
         features.append(vectors)
         targets.append([float(tag in labels) for tag in LABELS])
-    return features, np.asarray(targets, dtype=np.float32)
+    return features, np.asarray(targets, dtype=np.float32), np.asarray(baseline)
 
 
 def confusion(truth, prediction):
@@ -87,9 +91,14 @@ def confusion(truth, prediction):
             "f1": 2 * tp / max(1, 2 * tp + fp + fn)}
 
 
-def calibrate(truth, predictions):
-    return [max((step / 20 for step in range(1, 20)),
-                key=lambda value: (confusion(truth[:, i], predictions[:, i] >= value)["f1"], value))
+def calibrate(truth, predictions, beta=1.0):
+    def objective(label, value):
+        stats = confusion(truth[:, label], predictions[:, label] >= value)
+        tp, fp, fn = stats["tp"], stats["fp"], stats["fn"]
+        score = (1 + beta * beta) * tp / max(1, (1 + beta * beta) * tp + beta * beta * fn + fp)
+        return score, value
+
+    return [max((step / 20 for step in range(1, 20)), key=lambda value: objective(i, value))
             for i in range(len(LABELS))]
 
 
@@ -100,7 +109,17 @@ def train(args):
     tf.keras.utils.set_random_seed(445)
     rows = load_manifest(args.manifest)
     model = tf.saved_model.load(str(args.yamnet))
-    clips = {split: extract(model, rows[split]) for split in SPLITS}
+    class_map = args.yamnet / "assets/yamnet_class_map.csv"
+    class_columns = None
+    if class_map.is_file():
+        ontology_ids = (("/m/07pp_mv", "/m/046dlr"), ("/m/03wwcy",), ("/m/07r4wb8",),
+                        ("/m/0912c9",), ("/m/05tny_",), ("/t/dd00002",))
+        with class_map.open() as stream:
+            indices = {row["mid"]: int(row["index"]) for row in csv.DictReader(stream)}
+        class_columns = [[indices[mid] for mid in mids if mid in indices] for mids in ontology_ids]
+        if any(not columns for columns in class_columns):
+            raise ValueError("El mapa YAMNet no contiene las clases requeridas")
+    clips = {split: extract(model, rows[split], class_columns) for split in SPLITS}
     if args.profile == "smoke":
         # Exercise one epoch while retaining class support in each supplied partition.
         epochs = 1
@@ -109,8 +128,8 @@ def train(args):
     head = tf.keras.Sequential([tf.keras.Input((1024,)), tf.keras.layers.Dense(64, activation="relu"),
                                 tf.keras.layers.Dense(len(LABELS), activation="sigmoid")])
     head.compile(optimizer="adam", loss="binary_crossentropy")
-    train_vectors, train_truth = clips["train"]
-    val_vectors, val_truth = clips["validation"]
+    train_vectors, train_truth, _ = clips["train"]
+    val_vectors, val_truth, val_baseline = clips["validation"]
 
     def expand(vectors, truth):
         return np.concatenate(vectors), np.repeat(truth, [len(v) for v in vectors], axis=0)
@@ -138,13 +157,16 @@ def train(args):
     inp, = runtime.get_input_details()
     out, = runtime.get_output_details()
 
-    def score(vectors):
+    def score(vectors, timings=None):
         outputs = []
         for clip in vectors:
             frames = []
             for frame in clip:
                 runtime.set_tensor(inp["index"], frame[None].astype(np.float32))
+                start = perf_counter_ns()
                 runtime.invoke()
+                if timings is not None:
+                    timings.append((perf_counter_ns() - start) / 1_000_000)
                 frames.append(runtime.get_tensor(out["index"])[0])
             outputs.append(np.max(frames, axis=0))
         scores = np.asarray(outputs)
@@ -152,13 +174,47 @@ def train(args):
             raise ValueError("Puntuaciones LiteRT no finitas")
         return scores
 
-    thresholds = calibrate(val_truth, score(val_vectors))
-    test_vectors, test_truth = clips["test"]
-    test_scores = score(test_vectors)
+    val_scores = score(val_vectors)
+    thresholds = calibrate(val_truth, val_scores)
+    precision_thresholds = calibrate(val_truth, val_scores, beta=.5)
+    test_vectors, test_truth, test_baseline = clips["test"]
+    timings = []
+    test_scores = score(test_vectors, timings)
+    with args.manifest.open(encoding="utf-8-sig") as stream:
+        testing = [row for row in csv.DictReader(stream) if row["split"] == "test"]
+    conditions = np.asarray([row.get("condition", "unclassified") for row in testing])
+    seconds = np.asarray([float(row.get("seconds") or 0) for row in testing])
+
+    def summarize(prediction):
+        def metrics(mask):
+            actual, detected = test_truth[mask].astype(bool), prediction[mask]
+            return {label: confusion(actual[:, i], detected[:, i]) for i, label in enumerate(LABELS)}
+
+        hard = conditions == "hard_negative"
+        negatives_hours = float(seconds[hard].sum()) / 3600
+        poly = test_truth.sum(axis=1) > 1
+        return {"all": metrics(np.ones(len(test_truth), dtype=bool)),
+                "by_condition": {str(name): {"clips": int((conditions == name).sum()),
+                                             "metrics": metrics(conditions == name)} for name in np.unique(conditions)},
+                "polyphonic_clips": int(poly.sum()),
+                "all_present_detected": int((poly & np.all(~test_truth.astype(bool) | prediction, axis=1)).sum()),
+                "hard_negative_hours": negatives_hours,
+                "hard_negative_tag_proposals_per_hour":
+                    float(prediction[hard].sum()) / negatives_hours if negatives_hours else None}
+
     report = {"profile": args.profile, "classes": list(LABELS), "clip_counts": {
-        split: len(rows[split]) for split in SPLITS}, "test": {
-        label: confusion(test_truth[:, i], test_scores[:, i] >= thresholds[i]) for i, label in enumerate(LABELS)
-    }, "loss": result.history, "android_validation": "pending", "temporal_annotations": "clip-level"}
+        split: len(rows[split]) for split in SPLITS},
+        "specialized": summarize(test_scores >= thresholds),
+        "specialized_precision_operating_point": {
+            "thresholds": precision_thresholds, "test": summarize(test_scores >= precision_thresholds)},
+        "head_invoke_ms": {"median": float(np.median(timings)), "p95": float(np.percentile(timings, 95)),
+                           "calls": len(timings), "scope": "host; excludes YAMNet and audio capture"},
+        "loss": result.history, "android_validation": "pending", "temporal_annotations": "clip-level",
+        "baseline_scope": "raw YAMNet scores, not Android event gates"}
+    if class_columns is not None:
+        baseline_thresholds = calibrate(val_truth, val_baseline)
+        report["baseline_thresholds"] = baseline_thresholds
+        report["yamnet"] = summarize(test_baseline >= baseline_thresholds)
     descriptor = {"schema": 1, "kind": "yamnet-embedding-head", "profile": args.profile,
                   "labels": list(LABELS), "thresholds": thresholds, "input": [1, 1024],
                   "output": [1, len(LABELS)], "dtype": "float32", "weights": "fp16",
@@ -167,12 +223,15 @@ def train(args):
                   "corpus_manifest_sha256": hashlib.sha256(args.manifest.read_bytes()).hexdigest()}
     args.output.mkdir(parents=True, exist_ok=True)
     dest = args.output / "AURORA_YAMNET_TRANSFER.zip"
+    with args.manifest.open(encoding="utf-8-sig") as stream:
+        attributions = sorted({row["attribution"] for row in csv.DictReader(stream)})
     with zipfile.ZipFile(dest.with_suffix(".tmp"), "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("model.tflite", weights)
         archive.writestr("manifest.json", json.dumps(descriptor, indent=2))
         archive.writestr("metrics.json", json.dumps(report, indent=2))
+        archive.writestr("ATTRIBUTION.txt", "\n".join(attributions) + "\n")
     dest.with_suffix(".tmp").replace(dest)
-    print(json.dumps({"artifact": dest.name, "bytes": len(weights), "metrics": report["test"]}))
+    print(json.dumps({"artifact": dest.name, "bytes": len(weights), "metrics": report["specialized"]["all"]}))
 
 
 def main():
