@@ -9,7 +9,7 @@ from pathlib import Path
 import random
 import re
 
-from yamnet_transfer import LABELS, SPLITS
+from yamnet_transfer import LABELS
 
 LICENSE = {
     "/publicdomain/zero/1.0/": "CC0-1.0",

@@ -32,6 +32,31 @@ Con F1, la sensibilidad macro de la cabeza a −12 dB fue 91,1 % frente a 58,3 %
 
 La invocación de la cabeza tuvo una mediana de 0,0030 ms y P95 de 0,0033 ms en 3.585 llamadas en el host, excluyendo embeddings y captura. El replay del modelo empaquetado dio una mediana de 1,10 ms por ventana sobre los dos saltos del replay. No hay medición comparable del candidato completo en dispositivo. Reproducir el motor actual con `scripts/sound_audit/compare_hearing.py` y el manifiesto de prueba.
 
+## Entrenamiento completo y auditoría en Kaggle
+
+El entrenamiento privado v1 terminó en CPU, con 992, 744 y 891 clips contando derivados en entrenamiento, validación y prueba. Completó cinco épocas con parada temprana. El acceso HTTP al servidor de descarga fue denegado por la red del entorno. Un segundo notebook privado de CPU montó la salida del primero, verificó integridad, tamaño, hash, tensores y 128 inferencias con embeddings sintéticos, y leyó las métricas sin volver a entrenar. Cabeza de 134.132 bytes, SHA-256 `6395c801160b02820529e2c67c443483bdca160366259b538f4111983d0b0717`. Mediana de invocación CPU 0,0089 ms y P95 0,0106 ms, excluyendo YAMNet, audio y dispositivo. El script de auditoría está en `scripts/sound_train/audit_kaggle_result.py`. [Entrenamiento](https://www.kaggle.com/code/francoteran/aurora-hearing-engine?scriptVersionId=1) · [Auditoría](https://www.kaggle.com/code/francoteran/aurora-hearing-engine-audit?scriptVersionId=1)
+
+| Métrica de prueba | YAMNet calibrado | Cabeza especializada |
+|---|---:|---:|
+| F1 macro | 0,623 | 0,676 |
+| Todas las etiquetas presentes en clips multiclase | 58/301 | 140/301 |
+| Sensibilidad macro con atenuación −12 dB | 63,6 % | 88,9 % |
+| Sensibilidad macro con atenuación −24 dB | 50,7 % | 52,9 % |
+| Sensibilidad macro con mezcla a 0 dB SNR | 43,8 % | 57,1 % |
+| Propuestas en 38,29 min de negativos difíciles | 45 | 125 |
+| Propuestas por hora normalizada de clips negativos | 70,5 | 195,9 |
+
+| Clase | YAMNet calibrado, precisión / sensibilidad | Cabeza especializada, precisión / sensibilidad |
+|---|---:|---:|
+| Alarma | 77,5 % / 51,6 % | 74,0 % / 90,8 % |
+| Timbre | 32,8 % / 36,1 % | 48,8 % / 32,8 % |
+| Golpe de puerta | 73,6 % / 59,4 % | 75,9 % / 65,3 % |
+| Bocina | 83,1 % / 41,5 % | 71,9 % / 54,2 % |
+| Ladrido | 95,0 % / 67,1 % | 77,9 % / 82,0 % |
+| Llanto | 75,0 % / 81,1 % | 60,7 % / 91,9 % |
+
+Estos resultados comparan propuestas por clip al mismo protocolo de calibración. Las reglas Android sólo se reprodujeron sobre el subconjunto local. El aumento de propuestas en negativos y la caída de sensibilidad en timbre impiden autorizar al candidato para la APK. Queda por medir la tasa de falsos avisos en escucha continua y el rendimiento físico offline.
+
 ## Próximos experimentos para resolver los falsos avisos
 
 - Añadir grabaciones continuas con inicio y fin de cada evento, negativas confirmadas y ambientes reales. Evaluar sensibilidad al mismo presupuesto de falsos avisos por hora y tiempo desde el inicio hasta el aviso. Usar etiquetas simultáneas y medir por evento, además del F1 por clip. [Protocolo de detección polifónica DCASE](https://dcase.community/challenge2021/task-sound-event-detection-and-separation-in-domestic-environments)
