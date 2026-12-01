@@ -98,6 +98,11 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
     add("Pendiente ejecutar las pruebas instrumentadas y validar el perfil, TalkBack y el hardware en Samsung Galaxy S9+ con Android 10.")
+    asl_evidence = (ROOT / "docs/master-deletreo-asl.md").read_text(encoding="utf-8")
+    asl_heading, *asl_paragraphs = asl_evidence.strip().split("\n\n")
+    head(asl_heading.removeprefix("# "))
+    for evidence_paragraph in asl_paragraphs:
+        add(evidence_paragraph)
     head("2 | YA IMPLEMENTADO Y COMPILADO")
     item("ASL 4.44", "Paquete experimental offline de tres señas aisladas: Hola, Sí y No. La clase de rechazo se entrenó con otra seña. El modelo GRU FP16 pesa 79.372 bytes. Usa 20 pasos de coordenadas de ambas manos con referencia de hombros. La inferencia local usa LiteRT, un hilo, umbral 0,85, margen 0,28 y confirmación temporal para evitar emisiones repetidas.")
     item("DICCIONARIO Y COMUNICACIÓN", "Hasta 16 entradas con etiquetas de hasta 240 caracteres, mín. 3 y hasta 6 muestras por entrada. Características y mensajes frecuentes se guardan en un archivo privado excluido de respaldos. Se puede añadir muestras, editar o borrar entradas, o eliminar todos los datos del traductor. El mensaje sigue editable, con alternativas, deshacer, voz local, vista horizontal y confirmación antes del selector de aplicaciones, incluido WhatsApp si está instalado.")
