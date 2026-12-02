@@ -50,6 +50,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import java.util.Locale
 
 class SignTranslatorActivity : ComponentActivity() {
+    companion object {
+        const val PICK_ACTION = "com.despertadorflash.PICK_SIGN_ACTION"
+        const val PICK_TEXT = "com.despertadorflash.PICK_SIGN_TEXT"
+        const val SIGN_TEXT = "com.despertadorflash.SIGN_TEXT"
+    }
     private enum class SignMode { RECOGNIZE, TEACH, DICTIONARY }
 
     private var mode by mutableStateOf(SignMode.RECOGNIZE)
@@ -58,6 +63,8 @@ class SignTranslatorActivity : ComponentActivity() {
     private var pendingCounts by mutableStateOf<Map<String, Int>>(emptyMap())
     private var practiceLabel by mutableStateOf<String?>(null)
     private var confidence by mutableStateOf<Boolean?>(null)
+    private val pickAction get() = intent.getBooleanExtra(PICK_ACTION, false)
+    private val pickText get() = intent.getBooleanExtra(PICK_TEXT, false)
     private val asl by lazy { AslSignPackage.load(this) }
     private val session by lazy { SignSession(listOfNotNull(asl), PrivateSignDictionary(this)) }
     private val formatter = SignDraft()
@@ -90,6 +97,10 @@ class SignTranslatorActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         refreshLibrary()
+        if (pickText && !pickAction && asl != null) {
+            session.select(SignLanguageId.COMBINED)
+            selectedLanguage = SignLanguageId.COMBINED
+        }
         if (!session.storageAvailable) feedback = getString(R.string.sign_storage_load_error)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = cyan, secondary = yellow, tertiary = magenta,
@@ -365,7 +376,7 @@ class SignTranslatorActivity : ComponentActivity() {
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 13.dp)) {
             NeonHeader(stringResource(R.string.sign_open), ::finish)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!pickAction) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { selectMode(SignMode.RECOGNIZE) },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = mode == SignMode.RECOGNIZE }) {
                     Text(stringResource(R.string.sign_recognize_mode), color = cyan)
@@ -404,7 +415,7 @@ class SignTranslatorActivity : ComponentActivity() {
                 if (mode != SignMode.DICTIONARY) {
                     SignAction(if (feed == null) R.string.sign_start_camera else R.string.sign_stop,
                         cyan, enabled = !takingSample, onClick = ::toggleCapture)
-                    if (!teaching) SignAction(R.string.sign_teach_mode, Color(0xFFC593FF)) { selectMode(SignMode.TEACH) }
+                    if (!teaching && !pickAction) SignAction(R.string.sign_teach_mode, Color(0xFFC593FF)) { selectMode(SignMode.TEACH) }
                     if (teaching) {
                         Text(stringResource(R.string.sign_teach_help), style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(label, { label = it.take(SignDictionary.maxText) }, Modifier.fillMaxWidth(),
@@ -438,7 +449,7 @@ class SignTranslatorActivity : ComponentActivity() {
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
                     Text(stringResource(R.string.sign_lsa_availability), style = MaterialTheme.typography.bodyMedium)
-                    if (!teaching) Box {
+                    if (!teaching && !pickAction) Box {
                         TextButton(onClick = { languageMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.sign_language_option, stringResource(signLanguageLabel(selectedLanguage))))
                         }
@@ -460,11 +471,13 @@ class SignTranslatorActivity : ComponentActivity() {
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.sign_packages_title))
                     }
-                    val scope = if (selectedLanguage == SignLanguageId.ASL)
+                    val scope = if (selectedLanguage == SignLanguageId.COMBINED)
+                        stringResource(R.string.sign_combined_scope)
+                    else if (selectedLanguage == SignLanguageId.ASL)
                         stringResource(R.string.sign_asl_scope, asl?.vocabulary ?: 0)
                     else stringResource(R.string.sign_no_language)
                     Text(scope, style = MaterialTheme.typography.bodySmall)
-                    if (!teaching && selectedLanguage == SignLanguageId.ASL) {
+                    if (!teaching && selectedLanguage in setOf(SignLanguageId.ASL, SignLanguageId.COMBINED)) {
                         Text(stringResource(R.string.sign_asl_vocabulary, asl?.knownSigns.orEmpty().joinToString(", ")),
                             color = cyan)
                         TextButton(onClick = { guidesOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -506,22 +519,26 @@ class SignTranslatorActivity : ComponentActivity() {
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (trained > 0) Text(stringResource(R.string.sign_assigned, trained), color = cyan)
                 if (mode != SignMode.DICTIONARY) {
-                    OutlinedTextField(draft, ::edited, Modifier.fillMaxWidth(),
+                    OutlinedTextField(draft, ::edited, Modifier.fillMaxWidth(), readOnly = pickAction,
                         label = { Text(stringResource(R.string.sign_text)) },
                         minLines = 3, maxLines = 6, textStyle = MaterialTheme.typography.headlineSmall)
-                    if (alternatives.isNotEmpty()) Choices(R.string.sign_alternatives, alternatives) {
+                    if (pickText) SignAction(if (pickAction) R.string.assistant_use_action else R.string.assistant_use_signs, cyan, enabled = draft.isNotBlank()) {
+                        setResult(RESULT_OK, Intent().putExtra(SIGN_TEXT, draft.trim()))
+                        finish()
+                    }
+                    if (!pickAction && alternatives.isNotEmpty()) Choices(R.string.sign_alternatives, alternatives) {
                         corrections = emptyList()
                         appendSign(it)
                         alternatives = emptyList()
                     }
-                    if (corrections.isNotEmpty()) Choices(R.string.sign_corrections, corrections) {
+                    if (!pickAction && corrections.isNotEmpty()) Choices(R.string.sign_corrections, corrections) {
                         draft = formatter.replaceLast(draft, it)
                         corrections = corrections.filterNot { choice -> choice == it }
                     }
                     if (undoAvailable) TextButton(onClick = { edited(formatter.undo(draft)) }) {
                         Text(stringResource(R.string.sign_undo))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (!pickAction) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         FilledTonalButton(onClick = { speak(draft) }, enabled = draft.isNotBlank()) {
                             NeonSpeakerIcon(cyan, Modifier.size(20.dp))
                             Spacer(Modifier.width(5.dp))
@@ -533,7 +550,7 @@ class SignTranslatorActivity : ComponentActivity() {
                             toast(R.string.sign_copied)
                         }, enabled = draft.isNotBlank()) { Text(stringResource(R.string.sign_copy)) }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (!pickAction) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         FilledTonalButton(onClick = { sharing = draft }, enabled = draft.isNotBlank()) {
                             Text(stringResource(R.string.sign_share))
                         }
@@ -548,7 +565,7 @@ class SignTranslatorActivity : ComponentActivity() {
                         Text(stringResource(R.string.sign_full_text))
                     }
                 }
-                if (!teaching) SignLibrary(labels, favorites, draft, !libraryBusy && !takingSample,
+                if (!teaching && !pickAction) SignLibrary(labels, favorites, draft, !libraryBusy && !takingSample,
                     showDictionary = mode == SignMode.DICTIONARY,
                     onTrain = { text ->
                         selectMode(SignMode.TEACH)
@@ -671,4 +688,5 @@ private fun signLanguageLabel(id: SignLanguageId): Int = when (id) {
     SignLanguageId.ISL -> R.string.sign_id_isl
     SignLanguageId.CSL -> R.string.sign_id_csl
     SignLanguageId.PERSONAL -> R.string.sign_personal
+    SignLanguageId.COMBINED -> R.string.sign_combined
 }

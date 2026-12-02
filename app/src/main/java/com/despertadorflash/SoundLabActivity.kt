@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -70,6 +71,25 @@ internal class SoundLabActivity : ComponentActivity() {
     private var routeDetails by mutableStateOf("")
     private var fileLabel = ""
     private var fileSensitivity = 1
+    private val hearingLabV2 by lazy { HearingLabV2(this) }
+    private var useExperimental by mutableStateOf(false)
+    private var experimentalInstalled by mutableStateOf(false)
+    private var fileExperimental = false
+    private val importHearingModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        busy = true
+        lifecycleScope.launch {
+            val installed = runCatching {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use(hearingLabV2::install)
+                        ?: error("Android no pudo leer el paquete.")
+                }
+            }.isSuccess
+            experimentalInstalled = hearingLabV2.installed
+            fileResult = getString(if (installed) R.string.hearing_lab_import_ok else R.string.hearing_lab_import_error)
+            busy = false
+        }
+    }
 
     private sealed interface SampleRequest {
         data class Teach(val name: String) : SampleRequest
@@ -84,17 +104,27 @@ internal class SoundLabActivity : ComponentActivity() {
         busy = true
         val selectedLabel = fileLabel
         val selectedSensitivity = fileSensitivity
+        val experimental = fileExperimental
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
                     val pcm = contentResolver.openInputStream(uri)?.use(SoundLabWav::decode)
                         ?: error("Android no pudo leer el archivo.")
-                    compareFile(pcm, selectedLabel, selectedSensitivity)
+                    if (experimental) {
+                        val result = hearingLabV2.evaluate(pcm)
+                        val classes = result.labels.joinToString { (label, score) -> "$label · $score/100" }
+                            .ifBlank { getString(R.string.hearing_lab_no_matches) }
+                        getString(R.string.hearing_lab_result, classes, result.windows, result.medianMs) to null
+                    } else compareFile(pcm, selectedLabel, selectedSensitivity)
                 }
             }.onSuccess { result ->
                 fileResult = result.first
                 analysis = result.second
-            }.onFailure { fileResult = it.message ?: "No se pudo analizar este WAV." }
+            }.onFailure {
+                if (experimental) useExperimental = false
+                fileResult = if (experimental) getString(R.string.hearing_lab_fallback)
+                    else it.message ?: "No se pudo analizar este WAV."
+            }
             busy = false
         }
     }
@@ -102,8 +132,10 @@ internal class SoundLabActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         profiles = loadProfiles()
+        experimentalInstalled = hearingLabV2.installed
         fileLabel = savedInstanceState?.getString("label").orEmpty()
         fileSensitivity = savedInstanceState?.getInt("sensitivity", 1) ?: 1
+        fileExperimental = savedInstanceState?.getBoolean("file_experimental") ?: false
         sensitivity = labSettings.getInt("monitor_sensitivity", 1).coerceIn(0, 2)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -118,6 +150,7 @@ internal class SoundLabActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("label", fileLabel)
         outState.putInt("sensitivity", fileSensitivity)
+        outState.putBoolean("file_experimental", fileExperimental)
         super.onSaveInstanceState(outState)
     }
 
@@ -473,6 +506,23 @@ internal class SoundLabActivity : ComponentActivity() {
                     item {
                         Text("Comparar con un WAV etiquetado", color = yellow, style = MaterialTheme.typography.titleMedium)
                         Text("WAV PCM 16 bits, mono o estéreo, hasta 20 s y 8 MiB. AURORA no guarda el archivo.")
+                        Text(stringResource(R.string.hearing_lab_scope), style = MaterialTheme.typography.bodySmall)
+                        TextButton(enabled = !listening && !busy, onClick = {
+                            importHearingModel.launch(arrayOf("application/zip", "application/octet-stream"))
+                        }) { Text(stringResource(R.string.hearing_lab_import)) }
+                        if (experimentalInstalled) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Switch(checked = useExperimental, onCheckedChange = { useExperimental = it },
+                                    enabled = !listening && !busy)
+                                Text(stringResource(if (useExperimental) R.string.hearing_lab_v2 else R.string.hearing_lab_original),
+                                    modifier = Modifier.padding(start = 8.dp))
+                            }
+                            TextButton(enabled = !listening && !busy, onClick = {
+                                hearingLabV2.remove()
+                                useExperimental = false
+                                experimentalInstalled = false
+                            }) { Text(stringResource(R.string.hearing_lab_remove)) }
+                        }
                         Box {
                             TextButton(onClick = { sensitivityMenu = true }, enabled = !listening && !busy) {
                                 Text("Sensibilidad · ${sensitivityNames[sensitivity]}")
@@ -493,7 +543,8 @@ internal class SoundLabActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Button(onClick = { fileLabel = expected; fileSensitivity = sensitivity; selectWav.launch("audio/*") },
+                        Button(onClick = { fileLabel = expected; fileSensitivity = sensitivity
+                            fileExperimental = useExperimental; selectWav.launch("audio/*") },
                             enabled = !listening && !busy && microphoneJob?.isCompleted != false,
                             modifier = Modifier.heightIn(min = 48.dp)) { Text(if (busy) "Analizando…" else "Elegir WAV") }
                         if (fileResult.isNotBlank()) Text(fileResult, style = MaterialTheme.typography.bodyMedium)

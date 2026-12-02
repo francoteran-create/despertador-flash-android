@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 internal enum class SignLanguageId(val code: String) {
-    LSA("aed"), ASL("ase"), LSE("ssp"), BSL("bfi"), LIBRAS("bzs"), ISL("ins"), CSL("csl"), PERSONAL("und")
+    LSA("aed"), ASL("ase"), LSE("ssp"), BSL("bfi"), LIBRAS("bzs"), ISL("ins"), CSL("csl"), PERSONAL("und"), COMBINED("mul")
 }
 
 internal data class SignFrame(
@@ -19,6 +19,26 @@ internal interface SignLanguagePackage {
     val language: SignLanguageId
     fun identify(windows: List<List<SignFrame>>): String?
     fun predict(windows: List<List<SignFrame>>) = SignPrediction(identify(windows))
+}
+
+/** Each source applies its own acceptance criteria. Conflicting accepted results are held. */
+internal class CombinedSignPackage(
+    private val personal: SignLanguagePackage,
+    private val general: SignLanguagePackage
+) : SignLanguagePackage {
+    override val language = SignLanguageId.COMBINED
+
+    override fun identify(windows: List<List<SignFrame>>) = predict(windows).accepted
+
+    override fun predict(windows: List<List<SignFrame>>): SignPrediction {
+        val learned = personal.predict(windows).accepted
+        val standard = general.predict(windows).accepted
+        return SignPrediction(when {
+            learned == null -> standard
+            standard == null || learned.equals(standard, ignoreCase = true) -> learned
+            else -> null
+        })
+    }
 }
 
 /** Keeps the human anchor through short face occlusions without treating a hand-like shape as a signer. */
@@ -62,9 +82,13 @@ internal class PersonalSignPackage : SignLanguagePackage {
         val candidates = windows.filter { it.size >= 6 && it.count(SignFrame::hasHands) >= it.size * .75 }
             .map(::resample)
         if (candidates.isEmpty()) return SignPrediction(null)
+        val windowsWithMovement = candidates.map { it to movement(it) }
         val ranking = eligible.map { (label, variants) ->
+            val references = variants.map { it to movement(it) }
             // Two independent examples must agree. A single close sample is insufficient.
-            label to candidates.minOf { window -> variants.map { distance(window, it) }.sorted()[1] }
+            label to windowsWithMovement.minOf { (window, observed) ->
+                references.map { (reference, example) -> distance(window, reference, observed, example) }.sorted()[1]
+            }
         }.sortedBy { it.second }
         val best = ranking.first()
         val runnerUp = ranking.getOrNull(1)?.second
@@ -76,7 +100,7 @@ internal class PersonalSignPackage : SignLanguagePackage {
 
     companion object {
         const val samplesRequired = 3
-        const val maxLabels = 16
+        const val maxLabels = 250
         const val maxSamples = 6
         const val steps = 12
 
@@ -92,9 +116,8 @@ internal class PersonalSignPackage : SignLanguagePackage {
             }
         }
 
-        private fun distance(first: List<SignFrame>, second: List<SignFrame>): Float {
-            val observedMovement = movement(first)
-            val exampleMovement = movement(second)
+        private fun distance(first: List<SignFrame>, second: List<SignFrame>,
+                             observedMovement: Float, exampleMovement: Float): Float {
             if (exampleMovement > .15f && observedMovement < exampleMovement * .40f)
                 return Float.POSITIVE_INFINITY
             if (exampleMovement < .08f && observedMovement > .22f)
@@ -107,6 +130,8 @@ internal class PersonalSignPackage : SignLanguagePackage {
                     val cost = frameCost(first[i - 1], second[j - 1])
                     row[j] = minOf(previous[j] + cost + .015f, row[j - 1] + cost + .015f, previous[j - 1] + cost)
                 }
+                // Larger paths cannot affect acceptance, margin or the alternatives.
+                if (row.min() > .25f * steps) return Float.POSITIVE_INFINITY
                 previous = row
             }
             return previous[steps] / steps
@@ -198,7 +223,13 @@ internal class SignSession(
             storageAvailable = false
         }
     }
-    val packages: List<SignLanguagePackage> = (listOf(personal) + additionalPackages).distinctBy { it.language }
+    val packages: List<SignLanguagePackage> = buildList {
+        add(personal)
+        addAll(additionalPackages)
+        additionalPackages.firstOrNull { it.language == SignLanguageId.ASL }?.let {
+            add(CombinedSignPackage(personal, it))
+        }
+    }.distinctBy { it.language }
     private var selected = packages.first()
     private val rolling = ArrayDeque<SignFrame>()
     private var gate = SignReleaseGate()
