@@ -7,18 +7,24 @@ import kotlin.math.hypot
 private val expressionFeatures = listOf("browInnerUp", "browDownLeft", "browDownRight", "eyeBlinkLeft",
     "eyeBlinkRight", "jawOpen", "mouthPucker", "mouthSmileLeft", "mouthSmileRight")
 
-internal fun HolisticLandmarkerResult.signFrame(time: Long, aspect: Float): SignFrame {
+internal fun HolisticLandmarkerResult.signFrame(time: Long, aspect: Float, includeAslWide: Boolean = false): SignFrame {
     val pose = poseLandmarks()
+    val left = leftHandLandmarks()
+    val right = rightHandLandmarks()
+    val raw = if (includeAslWide && (left.size == 21 || right.size == 21)) {
+        fun points(group: List<NormalizedLandmark>) = group.map { floatArrayOf(it.x(), it.y(), it.z()) }
+        AslWideInput.pack(points(faceLandmarks()), points(left), points(pose), points(right))
+    } else null
     val shoulderA = pose.getOrNull(11)
     val shoulderB = pose.getOrNull(12)
     if (shoulderA == null || shoulderB == null ||
         shoulderA.visibility().orElse(.0f) < .5f || shoulderB.visibility().orElse(.0f) < .5f) {
-        return SignFrame(time, null, null, null)
+        return SignFrame(time, null, null, null, raw)
     }
     val torsoX = (shoulderA.x() + shoulderB.x()) * .5f
     val torsoY = (shoulderA.y() + shoulderB.y()) * .5f
     val width = hypot((shoulderA.x() - shoulderB.x()) * aspect, shoulderA.y() - shoulderB.y())
-    if (!width.isFinite() || width < .055f) return SignFrame(time, null, null, null)
+    if (!width.isFinite() || width < .055f) return SignFrame(time, null, null, null, raw)
     val expressions = faceBlendshapes().orElse(emptyList()).associate { it.categoryName() to it.score() }
     val expression = if (expressions.keys.containsAll(expressionFeatures))
         FloatArray(expressionFeatures.size) { expressions.getValue(expressionFeatures[it]) } else null
@@ -43,5 +49,5 @@ internal fun HolisticLandmarkerResult.signFrame(time: Long, aspect: Float): Sign
         return values
     }
 
-    return SignFrame(time, features(leftHandLandmarks()), features(rightHandLandmarks()), expression)
+    return SignFrame(time, features(left), features(right), expression, raw)
 }

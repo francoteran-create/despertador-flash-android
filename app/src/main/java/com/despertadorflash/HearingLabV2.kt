@@ -36,44 +36,91 @@ internal class HearingLabV2(context: Context) {
 
     internal data class Result(val labels: List<Pair<String, Int>>, val windows: Int, val medianMs: Double)
 
+    fun openLive(): Live {
+        val models = file.openRead().use(::readModels)
+        return Live(models.open())
+    }
+
+    internal class Live internal constructor(private val predictor: Predictor) : AutoCloseable {
+        private val windows = HearingWindows()
+
+        fun offer(samples: FloatArray): Result? {
+            var result: Result? = null
+            windows.offer(samples) { frame ->
+                val (scores, elapsed) = predictor.run(frame, 0)
+                result = Result(matches(scores), 1, elapsed / 1_000_000.0)
+            }
+            return result
+        }
+
+        override fun close() = predictor.close()
+    }
+
+    internal class Predictor internal constructor(
+        private val feature: Interpreter,
+        private val head: Interpreter
+    ) : AutoCloseable {
+        private val wave = buffer(15600)
+        private val embedding = buffer(1024)
+        private val output = buffer(8)
+
+        fun run(pcm: FloatArray, offset: Int): Pair<FloatArray, Long> {
+            wave.clear()
+            val floats = wave.asFloatBuffer()
+            for (i in 0 until 15600) floats.put(pcm.getOrElse(offset + i) { 0f })
+            embedding.clear()
+            output.clear()
+            val began = System.nanoTime()
+            feature.run(wave, embedding)
+            embedding.rewind()
+            head.run(embedding, output)
+            val elapsed = System.nanoTime() - began
+            output.rewind()
+            val scores = output.asFloatBuffer()
+            val values = FloatArray(labels.size) { scores.get() }
+            require(values.all { it in 0f..1f })
+            return values to elapsed
+        }
+
+        override fun close() {
+            try { head.close() } finally { feature.close() }
+        }
+    }
+
     private data class Models(val extractor: ByteArray, val classifier: ByteArray) {
+        fun open(): Predictor {
+            val feature = interpreter(extractor)
+            try {
+                val head = interpreter(classifier)
+                try {
+                    checkTensors(feature, intArrayOf(15600), intArrayOf(1, 1024))
+                    checkTensors(head, intArrayOf(1, 1024), intArrayOf(1, 8))
+                    return Predictor(feature, head)
+                } catch (error: Throwable) {
+                    head.close()
+                    throw error
+                }
+            } catch (error: Throwable) {
+                feature.close()
+                throw error
+            }
+        }
+
         fun infer(pcm: FloatArray): Result {
             require(pcm.isNotEmpty() && pcm.size <= 20 * 16000 && pcm.all { it.isFinite() })
             val best = FloatArray(labels.size)
             val times = mutableListOf<Long>()
-            interpreter(extractor).use { feature ->
-                interpreter(classifier).use { head ->
-                    checkTensors(feature, intArrayOf(15600), intArrayOf(1, 1024))
-                    checkTensors(head, intArrayOf(1, 1024), intArrayOf(1, 8))
-                    val wave = buffer(15600)
-                    val embedding = buffer(1024)
-                    val output = buffer(8)
-                    var offset = 0
-                    do {
-                        wave.clear()
-                        val floats = wave.asFloatBuffer()
-                        for (i in 0 until 15600) floats.put(pcm.getOrElse(offset + i) { 0f })
-                        embedding.clear()
-                        output.clear()
-                        val began = System.nanoTime()
-                        feature.run(wave, embedding)
-                        embedding.rewind()
-                        head.run(embedding, output)
-                        times.add(System.nanoTime() - began)
-                        output.rewind()
-                        val scores = output.asFloatBuffer()
-                        best.indices.forEach { i ->
-                            val score = scores.get()
-                            require(score in 0f..1f)
-                            best[i] = maxOf(best[i], score)
-                        }
-                        if (offset + 15600 >= pcm.size) break
-                        offset += 7680
-                    } while (offset < pcm.size)
-                }
+            open().use { predictor ->
+                var offset = 0
+                do {
+                    val (values, elapsed) = predictor.run(pcm, offset)
+                    times.add(elapsed)
+                    best.indices.forEach { i -> best[i] = maxOf(best[i], values[i]) }
+                    if (offset + 15600 >= pcm.size) break
+                    offset += 7680
+                } while (offset < pcm.size)
             }
-            return Result(labels.indices.filter { best[it] >= thresholds[it] }
-                .map { labels[it] to (100 * best[it]).toInt() }, times.size, times.sorted()[times.size / 2] / 1_000_000.0)
+            return Result(matches(best), times.size, times.sorted()[times.size / 2] / 1_000_000.0)
         }
     }
 
@@ -104,6 +151,9 @@ internal class HearingLabV2(context: Context) {
         private val labels = listOf("Alarma", "Timbre", "Golpe de puerta", "Bocina", "Ladrido", "Llanto", "Sirena", "Voz")
         private val thresholds = floatArrayOf(.81f, .93f, .75f, .78f, .86f, .73f, .98f, .65f)
 
+        private fun matches(scores: FloatArray) = labels.indices.filter { scores[it] >= thresholds[it] }
+            .map { labels[it] to (100 * scores[it]).toInt() }
+
         private fun digest(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data)
             .joinToString("") { "%02x".format(it) }
 
@@ -131,6 +181,28 @@ internal class HearingLabV2(context: Context) {
             require(first.shape().contentEquals(input) && last.shape().contentEquals(output))
             require(first.dataType() == DataType.FLOAT32 && last.dataType() == DataType.FLOAT32)
             runtime.allocateTensors()
+        }
+    }
+}
+
+
+/** Accumulates only the current window, reusing the 7.920 samples shared by consecutive windows. */
+internal class HearingWindows {
+    private val frame = FloatArray(15600)
+    private var used = 0
+
+    fun offer(samples: FloatArray, ready: (FloatArray) -> Unit) {
+        var from = 0
+        while (from < samples.size) {
+            val count = minOf(frame.size - used, samples.size - from)
+            samples.copyInto(frame, used, from, from + count)
+            used += count
+            from += count
+            if (used == frame.size) {
+                ready(frame)
+                frame.copyInto(frame, 0, 7680)
+                used -= 7680
+            }
         }
     }
 }

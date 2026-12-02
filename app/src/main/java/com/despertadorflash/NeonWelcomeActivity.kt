@@ -351,7 +351,8 @@ private fun logoMask(bitmap: Bitmap): Bitmap {
 internal fun NeonLogo(asset: String, modifier: Modifier, opening: Boolean = false) {
     val context = LocalContext.current
     val phase = neonPhase()
-    BoxWithConstraints(modifier.aspectRatio(1312f / 468f), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.aspectRatio(context.resources.getInteger(R.integer.brand_logo_width).toFloat() /
+        context.resources.getInteger(R.integer.brand_logo_height)), contentAlignment = Alignment.Center) {
         val pixels = with(LocalDensity.current) { maxWidth.roundToPx() }.coerceIn(96, 1000)
         val layers by produceState<LogoLayers?>(null, asset, pixels) {
             value = withContext(Dispatchers.IO) {
@@ -374,7 +375,7 @@ internal fun NeonLogo(asset: String, modifier: Modifier, opening: Boolean = fals
                         } else null
                     }
                 }
-                Image(source, "AURORA", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = tint)
+                Image(source, context.getString(R.string.brand_name), Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = tint)
                 Image(remember(logo) { logo.luminance.asImageBitmap() }, null,
                     Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {

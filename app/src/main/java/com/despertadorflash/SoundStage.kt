@@ -139,7 +139,7 @@ internal fun SoundStageScreen(
                                 .semantics { contentDescription = "Volver a AURORA" }) {
                             Text("‹", color = cyan, fontSize = 27.sp)
                         }
-                        NeonLogo("interfaz/logo_aurora.png", Modifier.width(111.dp))
+                        NeonLogo(stringResource(R.string.brand_logo_asset), Modifier.width(111.dp))
                         ExperimentalSpeakerControl(speakerMode, Modifier.align(Alignment.CenterEnd)) { action("speaker") }
                     }
                     if (speakerMode) Text(stringResource(R.string.capture_route_hint), color = yellow,

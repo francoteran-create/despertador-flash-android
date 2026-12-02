@@ -40,6 +40,7 @@ private data class PilotPortrait(val id: String, val skin: Color, val eyes: List
 class AvatarPilotActivity : ComponentActivity() {
     private var active by mutableStateOf(false)
     private var motion by mutableStateOf(false)
+    private var paused by mutableStateOf(false)
     private var frames = 0
     private var aboveBudget = 0
     private var measuredFrames by mutableIntStateOf(0)
@@ -60,6 +61,15 @@ class AvatarPilotActivity : ComponentActivity() {
                     NeonHeader(stringResource(R.string.avatar_pilot_title), ::finish)
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.avatar_pilot_help))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { paused = !paused; resetMeasurements() },
+                                modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(if (paused) R.string.avatar_pilot_resume else R.string.avatar_pilot_pause))
+                            }
+                            TextButton(onClick = ::resetMeasurements, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.avatar_pilot_reset))
+                            }
+                        }
                         if (measuredFrames > 0) Text(stringResource(R.string.avatar_pilot_measurements, measuredFrames, slowFrames))
                         portraits.forEach { pilot ->
                             NeonIdentity.catalog(this@AvatarPilotActivity)?.portraits?.firstOrNull { it.id == pilot.id }?.let {
@@ -102,6 +112,13 @@ class AvatarPilotActivity : ComponentActivity() {
         super.onPause()
     }
 
+    private fun resetMeasurements() {
+        frames = 0
+        aboveBudget = 0
+        measuredFrames = 0
+        slowFrames = 0
+    }
+
     @Composable
     private fun Portrait(portrait: NeonPortrait, pilot: PilotPortrait) {
         val bitmap = remember(portrait.asset) { NeonIdentity.bitmap(this, portrait.asset, 450)?.asImageBitmap() } ?: return
@@ -110,8 +127,9 @@ class AvatarPilotActivity : ComponentActivity() {
         val blink = remember { Animatable(0f) }
         var taps by remember { mutableIntStateOf(0) }
         var playedTap by remember { mutableIntStateOf(0) }
-        LaunchedEffect(active, motion, taps) {
-            if (!active || !motion) {
+        val animate = motion && !paused
+        LaunchedEffect(active, animate, taps) {
+            if (!active || !animate) {
                 playedTap = taps
                 response.snapTo(0f)
             } else if (taps != playedTap) {
@@ -120,16 +138,16 @@ class AvatarPilotActivity : ComponentActivity() {
                 response.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
             }
         }
-        LaunchedEffect(active, motion) {
-            if (!active || !motion) breath.snapTo(0f)
+        LaunchedEffect(active, animate) {
+            if (!active || !animate) breath.snapTo(0f)
             else while (isActive) {
                 breath.animateTo(1f, tween(1600))
                 breath.animateTo(0f, tween(1600))
             }
         }
-        LaunchedEffect(active, motion) {
+        LaunchedEffect(active, animate) {
             blink.snapTo(0f)
-            if (active && motion) while (isActive) {
+            if (active && animate) while (isActive) {
                 delay(4100L)
                 blink.animateTo(1f, tween(75))
                 blink.animateTo(0f, tween(105))

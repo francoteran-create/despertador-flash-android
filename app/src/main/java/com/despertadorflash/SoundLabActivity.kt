@@ -73,6 +73,7 @@ internal class SoundLabActivity : ComponentActivity() {
     private var fileSensitivity = 1
     private val hearingLabV2 by lazy { HearingLabV2(this) }
     private var useExperimental by mutableStateOf(false)
+    private var liveExperimentalResult by mutableStateOf("")
     private var experimentalInstalled by mutableStateOf(false)
     private var fileExperimental = false
     private val importHearingModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -182,6 +183,8 @@ internal class SoundLabActivity : ComponentActivity() {
             ?.firstOrNull { it.id == plan.deviceId }
         val run = ++generation
         val comparison = SoundLabComparison(sensitivity)
+        val experimentalLive = useExperimental && experimentalInstalled
+        liveExperimentalResult = ""
         val modelError = AtomicReference<String?>()
         val lastInference = AtomicLong(SystemClock.elapsedRealtime())
         captureOn = true
@@ -193,7 +196,21 @@ internal class SoundLabActivity : ComponentActivity() {
         routeDetails = ""
         status = "Conectando el micrófono…"
         microphoneJob = lifecycleScope.launch(Dispatchers.IO) {
+            var live: HearingLabV2.Live? = null
+            fun fallBack() {
+                runCatching { live?.close() }
+                live = null
+                runOnUiThread {
+                    if (generation == run && captureOn) {
+                        useExperimental = false
+                        liveExperimentalResult = getString(R.string.hearing_lab_live_fallback)
+                    }
+                }
+            }
             try {
+                if (experimentalLive) {
+                    live = runCatching { hearingLabV2.openLive() }.getOrElse { fallBack(); null }
+                }
                 val options = commonOptions(RunningMode.AUDIO_STREAM).setResultListener { output ->
                     if (generation == run && captureOn) {
                         lastInference.set(SystemClock.elapsedRealtime())
@@ -275,6 +292,18 @@ internal class SoundLabActivity : ComponentActivity() {
                                 }
                             }
                             classifier.classifyAsync(capture.block(), capture.timestamp())
+                            if (live != null) {
+                                runCatching { live?.offer(pcm) }.onSuccess { result ->
+                                    if (result != null) {
+                                        val found = result.labels.joinToString { (name, score) -> "$name $score/100" }
+                                            .ifBlank { getString(R.string.hearing_lab_no_matches) }
+                                        runOnUiThread {
+                                            if (generation == run && captureOn)
+                                                liveExperimentalResult = getString(R.string.hearing_lab_live_result, found, result.medianMs)
+                                        }
+                                    }
+                                }.onFailure { fallBack() }
+                            }
                             val encoding = if (recorder.audioFormat == AudioFormat.ENCODING_PCM_16BIT)
                                 "PCM 16-bit" else "PCM float"
                             val captureReport = getString(R.string.capture_format_report, recorder.sampleRate,
@@ -308,6 +337,8 @@ internal class SoundLabActivity : ComponentActivity() {
                         status = failure.message ?: "Error al abrir el laboratorio."
                     }
                 }
+            } finally {
+                runCatching { live?.close() }
             }
         }
     }
@@ -454,7 +485,7 @@ internal class SoundLabActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { finish() }) { Text("‹ Volver") }
-                NeonLogo("interfaz/logo_aurora.png", Modifier.width(100.dp).padding(top = 6.dp))
+                NeonLogo(stringResource(R.string.brand_logo_asset), Modifier.width(100.dp).padding(top = 6.dp))
             }
             Text("Laboratorio de sonidos", color = yellow, fontFamily = graffiti, fontSize = 25.sp)
             Row {
@@ -469,6 +500,7 @@ internal class SoundLabActivity : ComponentActivity() {
                 contentPadding = PaddingValues(vertical = 6.dp)) {
                 item {
                     Text(status)
+                    if (liveExperimentalResult.isNotBlank()) Text(liveExperimentalResult, color = cyan)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = ::toggleMicrophone, enabled = !busy,
                             modifier = Modifier.heightIn(min = 48.dp)) {
