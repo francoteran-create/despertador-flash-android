@@ -380,7 +380,9 @@ class SignTranslatorActivity : ComponentActivity() {
                     takingSample -> null
                     libraryBusy -> R.string.sign_record_busy
                     !session.storageAvailable -> R.string.sign_storage_load_error
-                    feed == null -> if (cameraError.isBlank()) R.string.sign_record_start_camera else R.string.sign_record_permission
+                    feed == null && cameraError == getString(R.string.sign_camera_denied) -> R.string.sign_record_permission
+                    feed == null && cameraError.isNotBlank() -> R.string.sign_camera_error
+                    feed == null -> R.string.sign_record_start_camera
                     hands == null -> R.string.sign_camera_loading
                     hands == false -> R.string.sign_record_show_hands
                     entry.isBlank() -> R.string.sign_record_enter_meaning
