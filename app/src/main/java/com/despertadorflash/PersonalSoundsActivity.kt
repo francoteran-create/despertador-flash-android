@@ -49,6 +49,11 @@ class PersonalSoundsActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        profiles = store.read()
+    }
+
     override fun onPause() {
         if (busy && capturing) stopCapture()
         super.onPause()
@@ -162,6 +167,8 @@ class PersonalSoundsActivity : ComponentActivity() {
             NeonHeader("Mis sonidos", ::finish)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Solo se guardan características acústicas en este teléfono.")
+                OutlinedButton(onClick = { startActivity(android.content.Intent(this@PersonalSoundsActivity, GuidedSoundActivity::class.java)) },
+                    enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("ENTRENAMIENTO GUIADO") }
                 Button(onClick = { if (busy) stopCapture() else requestCapture(false) }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (busy) "DETENER" else "GRABAR SONIDO")
                 }

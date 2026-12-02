@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class LearnedSound(val name: String, val samples: List<FloatArray>, val vibration: Boolean = false, val flash: Boolean = false)
+internal data class LearnedSound(val name: String, val samples: List<FloatArray>, val vibration: Boolean = false, val flash: Boolean = false, val background: List<FloatArray> = emptyList())
 
 internal class PersonalSounds(context: Context) {
     private val prefs = context.getSharedPreferences("learned_sound_features_v1", Context.MODE_PRIVATE)
@@ -25,7 +25,8 @@ internal class PersonalSounds(context: Context) {
             }
             if (vectors.isEmpty()) null else LearnedSound(name, vectors,
                 alerts.optJSONObject(name)?.optBoolean("vibration") == true,
-                alerts.optJSONObject(name)?.optBoolean("flash") == true)
+                alerts.optJSONObject(name)?.optBoolean("flash") == true,
+                decodeBackground(alerts.optJSONObject(name)))
         }.toList()
         lastSource = source
         cache
@@ -39,10 +40,22 @@ internal class PersonalSounds(context: Context) {
             profiles.put(profile.name, JSONArray().apply {
                 profile.samples.forEach { sample -> put(JSONArray().apply { sample.forEach { put(it.toDouble()) } }) }
             })
-            alerts.put(profile.name, JSONObject().put("vibration", profile.vibration).put("flash", profile.flash))
+            alerts.put(profile.name, JSONObject().put("vibration", profile.vibration).put("flash", profile.flash)
+                .put("background", JSONArray().apply {
+                    profile.background.forEach { v -> put(JSONArray().apply { v.forEach { put(it.toDouble()) } }) }
+                }))
         }
         prefs.edit().putString("profiles", profiles.toString()).putString("alerts", alerts.toString()).apply()
         true
+    }
+
+    private fun decodeBackground(profile: JSONObject?): List<FloatArray> {
+        val rows = profile?.optJSONArray("background") ?: return emptyList()
+        return (0 until minOf(rows.length(), 3)).mapNotNull { i ->
+            val row = rows.optJSONArray(i) ?: return@mapNotNull null
+            if (row.length() != PersonalSoundFeatures.dimensions) return@mapNotNull null
+            FloatArray(row.length()) { row.optDouble(it).toFloat() }.takeIf(PersonalSoundFeatures::valid)
+        }
     }
 
     companion object {
@@ -63,7 +76,10 @@ internal class PersonalSoundLive(context: Context) {
         while (observations.firstOrNull()?.let { timestamp - it.first > 3500 } == true) observations.removeFirst()
         val learned = profiles.read()
         if (learned.isEmpty()) { previous = null; return }
-        val match = PersonalSoundFeatures.extract(pcm)?.let { PersonalSoundFeatures.rank(it, learned.associate { p -> p.name to p.samples }) }
+        val match = PersonalSoundFeatures.extract(pcm)?.let { sample ->
+            PersonalSoundFeatures.rank(sample, learned.filterNot { GuidedSoundPolicy.isBackground(sample, it.background) }
+                .associate { it.name to it.samples })
+        }
         if (match != null && (previous == match.first || match.second >= .985)) {
             val profile = learned.first { it.name == match.first }
             observations.addLast(timestamp to PersonalSoundHit(profile, (match.second * 100).toInt()))
