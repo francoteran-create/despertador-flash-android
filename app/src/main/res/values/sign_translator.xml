@@ -106,4 +106,13 @@
     <string name="sign_visual_guides">Guías visuales de ASL</string>
     <string name="sign_visual_guides_help">Las demostraciones de ASL University se abren en el navegador y requieren Internet. Son señas de ASL (Estados Unidos).</string>
     <string name="sign_visual_guides_unavailable">No se pudo abrir la guía en el navegador.</string>
+    <string name="sign_id_asl250">ASL 250 · ensayo local</string>
+    <string name="sign_asl250_scope">ASL de Estados Unidos · 250 glosas en castellano. Probá una seña aislada por vez. Precisión en teléfono pendiente.</string>
+    <string name="sign_asl250_install_help">El ensayo de 250 señas ASL acepta sólo la copia exacta auditada. Importá un archivo que tengas autorización para usar.</string>
+    <string name="sign_asl250_install">Importar modelo ASL 250</string>
+    <string name="sign_asl250_remove">Quitar modelo ASL 250</string>
+    <string name="sign_asl250_install_ok">Modelo verificado. Elegí ASL 250 en el selector de lengua.</string>
+    <string name="sign_asl250_install_error">El archivo no coincide con el modelo auditado o LiteRT no pudo ejecutarlo.</string>
+    <string name="sign_asl250_vocabulary">Vocabulario ASL 250</string>
+    <string name="sign_asl250_search">Buscar en castellano o por glosa ASL</string>
 </resources>

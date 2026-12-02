@@ -45,6 +45,8 @@ private val chatGptWeb = AssistantProvider { _, _ ->
 }
 
 class AuroraAssistantActivity : ComponentActivity() {
+    companion object { const val IMPORT_ANSWER = "com.despertadorflash.IMPORT_ANSWER" }
+    private var imported by mutableStateOf("")
     private val file by lazy { AtomicFile(File(noBackupFilesDir, "assistant-private.json")) }
     private var history by mutableStateOf(emptyList<AssistantTurn>())
     private var shortcuts by mutableStateOf(emptyMap<AssistantAction, String>())
@@ -58,7 +60,11 @@ class AuroraAssistantActivity : ComponentActivity() {
     private val signs = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
             result.data?.getStringExtra(SignTranslatorActivity.SIGN_TEXT)?.take(4000)?.let {
-                if (pickingAction) acceptSign(it) else consultation = it
+                if (pickingAction) acceptSign(it) else {
+                    consultation = it
+                    if (result.data?.getBooleanExtra(SignTranslatorActivity.REVIEW_SEND, false) == true)
+                        confirmation = it
+                }
             }
         }
     }
@@ -84,7 +90,28 @@ class AuroraAssistantActivity : ComponentActivity() {
                 actions.optString(action.name).takeIf(String::isNotBlank)?.let { action to it.take(SignDictionary.maxText) }
             }.toMap()
         }.onFailure { status = R.string.assistant_error }
+        takeSharedAnswer(intent)
         setContent { MaterialTheme(colorScheme = darkColorScheme(primary = cyan, surface = nearBlack)) { AssistantScreen() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeSharedAnswer(intent)
+    }
+
+    private fun takeSharedAnswer(intent: Intent) {
+        val answer = intent.getStringExtra(IMPORT_ANSWER)?.take(8000)?.trim().orEmpty()
+        intent.removeExtra(IMPORT_ANSWER)
+        if (answer.isBlank()) return
+        if (history.any { it.answer.isEmpty() }) imported = answer
+        else status = R.string.assistant_no_pending
+    }
+
+    private fun pasteAnswer() {
+        val clipboard = getSystemService(ClipboardManager::class.java)?.primaryClip
+        imported = if (clipboard != null && clipboard.itemCount > 0)
+            clipboard.getItemAt(0).text?.take(8000)?.toString().orEmpty()
+        else ""
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -188,6 +215,12 @@ class AuroraAssistantActivity : ComponentActivity() {
     @Composable
     private fun AssistantScreen() {
         var enteredAnswer by rememberSaveable { mutableStateOf("") }
+        LaunchedEffect(imported) {
+            if (imported.isNotBlank()) {
+                enteredAnswer = imported
+                imported = ""
+            }
+        }
         var voiceEnabled by remember { mutableStateOf(false) }
         var settings by remember { mutableStateOf(false) }
         var clear by remember { mutableStateOf(false) }
@@ -214,6 +247,9 @@ class AuroraAssistantActivity : ComponentActivity() {
                     Text(stringResource(R.string.assistant_voice), modifier = Modifier.padding(top = 12.dp))
                 }
                 if (history.any { it.answer.isEmpty() }) {
+                    TextButton(onClick = ::pasteAnswer, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.assistant_paste_answer))
+                    }
                     OutlinedTextField(enteredAnswer, { enteredAnswer = it.take(8000) }, Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.assistant_import)) }, minLines = 2, maxLines = 5)
                     FilledTonalButton(onClick = {

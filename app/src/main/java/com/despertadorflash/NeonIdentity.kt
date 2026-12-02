@@ -46,9 +46,9 @@ internal object NeonIdentity {
         loaded = true
         cached = runCatching {
             val files = context.assets.list("neon/avatares").orEmpty().toSet()
-            val logo = "interfaz/logo_aurora.png"
+            val logo = context.getString(R.string.brand_logo_asset)
             context.assets.open("neon/$logo").close()
-            val entries = context.assets.open("neon/catalogo.json").bufferedReader().use { JSONArray(it.readText()) }
+            val entries = context.assets.open("neon/" + context.getString(R.string.brand_art_catalog)).bufferedReader().use { JSONArray(it.readText()) }
             NeonCatalog(logo, (0 until entries.length()).map { index ->
                 val entry = entries.getJSONObject(index)
                 val asset = entry.getString("archivo")

@@ -29,7 +29,7 @@
     <string name="assistant_use_action">CONFIRMAR GESTO DE ACCIÓN</string>
     <string name="assistant_run_action">Hacer un gesto de acción</string>
     <string name="assistant_unassigned_detected">La seña reconocida no tiene una acción asignada.</string>
-    <string name="hearing_lab_scope">Hearing Engine v2 · ensayo local con WAV. Las detecciones son aproximadas. Los avisos en vivo siguen usando el motor original.</string>
+    <string name="hearing_lab_scope">Hearing Engine v2 · ensayo local con WAV o micrófono. Las detecciones son aproximadas. Los avisos en segundo plano conservan el motor original.</string>
     <string name="hearing_lab_import">Importar paquete experimental verificado</string>
     <string name="hearing_lab_import_ok">Paquete verificado. Activá el motor v2 para probar un WAV.</string>
     <string name="hearing_lab_import_error">El paquete no coincide con la auditoría o el dispositivo no pudo cargarlo.</string>
@@ -45,4 +45,13 @@
     <string name="assistant_continue_context">Consulta anterior: %1$s
 Respuesta anterior: %2$s
 Quiero continuar con: %3$s</string>
+    <string name="hearing_lab_live_result">v2 en vivo · %1$s · %2$.2f ms por ventana</string>
+    <string name="hearing_lab_live_fallback">Falló v2. El diagnóstico continúa con YAMNet original.</string>
+    <string name="assistant_share_target">Guardar respuesta en AURORA AI</string>
+    <string name="assistant_no_pending">No hay consultas pendientes para guardar esa respuesta.</string>
+    <string name="assistant_paste_answer">Pegar respuesta</string>
+    <string name="assistant_review_send">Usar señas y revisar envío</string>
+    <string name="avatar_pilot_pause">Pausar animación</string>
+    <string name="avatar_pilot_resume">Reanudar animación</string>
+    <string name="avatar_pilot_reset">Reiniciar medición</string>
 </resources>

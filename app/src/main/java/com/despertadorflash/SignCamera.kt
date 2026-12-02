@@ -103,7 +103,7 @@ internal class SignCamera(
                 try {
                     val processing = ImageProcessingOptions.builder().setRotationDegrees(rotation).build()
                     val result = detector.detectForVideo(input, processing, time)
-                    if (human.accepts(result.faceLandmarks().size >= 468, time)) result.signFrame(time, aspect)
+                    if (human.accepts(result.faceLandmarks().size >= 468, time)) result.signFrame(time, aspect, session.needsAslWide())
                     else SignFrame(time, null, null, null)
                 } finally {
                     input.close()

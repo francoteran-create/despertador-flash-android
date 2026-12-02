@@ -4,13 +4,14 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 internal enum class SignLanguageId(val code: String) {
-    LSA("aed"), ASL("ase"), LSE("ssp"), BSL("bfi"), LIBRAS("bzs"), ISL("ins"), CSL("csl"), PERSONAL("und"), COMBINED("mul")
+    LSA("aed"), ASL("ase"), ASL250("ase"), LSE("ssp"), BSL("bfi"), LIBRAS("bzs"), ISL("ins"), CSL("csl"), PERSONAL("und"), COMBINED("mul")
 }
 
 internal data class SignFrame(
-    val time: Long, val left: FloatArray?, val right: FloatArray?, val expression: FloatArray?
+    val time: Long, val left: FloatArray?, val right: FloatArray?, val expression: FloatArray?,
+    val aslWide: FloatArray? = null
 ) {
-    val hasHands get() = left != null || right != null
+    val hasHands get() = left != null || right != null || aslWide != null
 }
 
 internal data class SignPrediction(val accepted: String?, val options: List<String> = emptyList())
@@ -284,6 +285,7 @@ internal class SignSession(
     @Synchronized fun cancelSample() { sample = null }
 
     @Synchronized fun labels() = personal.labels()
+    @Synchronized fun needsAslWide() = selected.language == SignLanguageId.ASL250
 
     @Synchronized fun select(language: SignLanguageId) {
         selected = packages.firstOrNull { it.language == language } ?: return
@@ -347,7 +349,7 @@ internal class SignSession(
             val started = active.started ?: frame.time.also { active.started = it }
             val preparation = if (active.staged) 0L else 650L
             if (frame.time - started < preparation) return SignObservation(frame.hasHands, phase = SignSamplePhase.PREPARE)
-            active.frames.add(frame)
+            active.frames.add(frame.copy(aslWide = null))
             if (frame.time - started < preparation + 1350) return SignObservation(frame.hasHands, phase = SignSamplePhase.RECORD)
             sample = null
             if (active.staged) {

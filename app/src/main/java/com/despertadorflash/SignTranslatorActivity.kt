@@ -51,6 +51,7 @@ import java.util.Locale
 
 class SignTranslatorActivity : ComponentActivity() {
     companion object {
+        const val REVIEW_SEND = "com.despertadorflash.REVIEW_SEND"
         const val PICK_ACTION = "com.despertadorflash.PICK_SIGN_ACTION"
         const val PICK_TEXT = "com.despertadorflash.PICK_SIGN_TEXT"
         const val SIGN_TEXT = "com.despertadorflash.SIGN_TEXT"
@@ -65,8 +66,9 @@ class SignTranslatorActivity : ComponentActivity() {
     private var confidence by mutableStateOf<Boolean?>(null)
     private val pickAction get() = intent.getBooleanExtra(PICK_ACTION, false)
     private val pickText get() = intent.getBooleanExtra(PICK_TEXT, false)
+    private val aslWide by lazy { AslOpenVocabulary(this) }
     private val asl by lazy { AslSignPackage.load(this) }
-    private val session by lazy { SignSession(listOfNotNull(asl), PrivateSignDictionary(this)) }
+    private val session by lazy { SignSession(listOfNotNull(asl, aslWide.takeIf { it.installed }), PrivateSignDictionary(this)) }
     private val formatter = SignDraft()
     private var camera by mutableStateOf<SignCamera?>(null)
     private var frontCamera by mutableStateOf(true)
@@ -88,6 +90,24 @@ class SignTranslatorActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private var voiceReady = false
     private var voicePending: String? = null
+
+    private var importBusy by mutableStateOf(false)
+    private val importAsl = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null || importBusy) return@registerForActivityResult
+        stopCapture()
+        importBusy = true
+        lifecycleScope.launch {
+            val installed = runCatching {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use(aslWide::install)
+                        ?: error("No se pudo abrir el archivo")
+                }
+            }.isSuccess
+            importBusy = false
+            toast(if (installed) R.string.sign_asl250_install_ok else R.string.sign_asl250_install_error)
+            if (installed) recreate()
+        }
+    }
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startCapture() else cameraError = getString(R.string.sign_camera_denied)
@@ -120,6 +140,7 @@ class SignTranslatorActivity : ComponentActivity() {
     override fun onDestroy() {
         stopCapture()
         asl?.close()
+        aslWide.close()
         tts?.shutdown()
         tts = null
         super.onDestroy()
@@ -347,6 +368,7 @@ class SignTranslatorActivity : ComponentActivity() {
         var languageMenu by remember { mutableStateOf(false) }
         val focus = LocalFocusManager.current
         var guidesOpen by remember { mutableStateOf(false) }
+        var vocabularyOpen by remember { mutableStateOf(false) }
         var managing by remember { mutableStateOf<String?>(null) }
         var label by remember { mutableStateOf("") }
         var sharing by remember { mutableStateOf<String?>(null) }
@@ -471,12 +493,34 @@ class SignTranslatorActivity : ComponentActivity() {
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.sign_packages_title))
                     }
-                    val scope = if (selectedLanguage == SignLanguageId.COMBINED)
+                    if (!teaching && !pickText) {
+                        Text(stringResource(R.string.sign_asl250_install_help), style = MaterialTheme.typography.bodySmall)
+                        if (aslWide.installed) {
+                            TextButton(onClick = {
+                                stopCapture()
+                                aslWide.remove()
+                                recreate()
+                            }, enabled = !importBusy, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.sign_asl250_remove))
+                            }
+                        } else TextButton(onClick = {
+                            importAsl.launch(arrayOf("application/octet-stream", "*/*"))
+                        }, enabled = !importBusy, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.sign_asl250_install))
+                        }
+                    }
+                    val scope = if (selectedLanguage == SignLanguageId.ASL250)
+                        stringResource(R.string.sign_asl250_scope)
+                    else if (selectedLanguage == SignLanguageId.COMBINED)
                         stringResource(R.string.sign_combined_scope)
                     else if (selectedLanguage == SignLanguageId.ASL)
                         stringResource(R.string.sign_asl_scope, asl?.vocabulary ?: 0)
                     else stringResource(R.string.sign_no_language)
                     Text(scope, style = MaterialTheme.typography.bodySmall)
+                    if (selectedLanguage == SignLanguageId.ASL250) {
+                        TextButton(onClick = { stopCapture(); vocabularyOpen = true },
+                            modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.sign_asl250_vocabulary)) }
+                    }
                     if (!teaching && selectedLanguage in setOf(SignLanguageId.ASL, SignLanguageId.COMBINED)) {
                         Text(stringResource(R.string.sign_asl_vocabulary, asl?.knownSigns.orEmpty().joinToString(", ")),
                             color = cyan)
@@ -526,6 +570,11 @@ class SignTranslatorActivity : ComponentActivity() {
                         setResult(RESULT_OK, Intent().putExtra(SIGN_TEXT, draft.trim()))
                         finish()
                     }
+                    if (pickText && !pickAction) TextButton(enabled = draft.isNotBlank(),
+                        modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                            setResult(RESULT_OK, Intent().putExtra(SIGN_TEXT, draft.trim()).putExtra(REVIEW_SEND, true))
+                            finish()
+                        }) { Text(stringResource(R.string.assistant_review_send)) }
                     if (!pickAction && alternatives.isNotEmpty()) Choices(R.string.sign_alternatives, alternatives) {
                         corrections = emptyList()
                         appendSign(it)
@@ -596,6 +645,26 @@ class SignTranslatorActivity : ComponentActivity() {
                 }
             }
             Warning()
+        }
+        if (vocabularyOpen) {
+            var filter by remember { mutableStateOf("") }
+            AlertDialog(onDismissRequest = { vocabularyOpen = false },
+                title = { Text(stringResource(R.string.sign_asl250_vocabulary)) },
+                text = {
+                    Column {
+                        OutlinedTextField(filter, { filter = it.take(80) },
+                            label = { Text(stringResource(R.string.sign_asl250_search)) }, singleLine = true)
+                        LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                            items(aslWide.entries.filter { (original, translated) ->
+                                original.contains(filter, ignoreCase = true) || translated.contains(filter, ignoreCase = true)
+                            }) { (original, translated) ->
+                                Text("$translated · $original", modifier = Modifier.padding(vertical = 8.dp))
+                            }
+                        }
+                    }
+                }, confirmButton = {
+                    TextButton(onClick = { vocabularyOpen = false }) { Text(stringResource(R.string.assistant_close)) }
+                })
         }
         if (guidesOpen) {
             val lessons = listOf(
@@ -682,6 +751,7 @@ class SignTranslatorActivity : ComponentActivity() {
 private fun signLanguageLabel(id: SignLanguageId): Int = when (id) {
     SignLanguageId.LSA -> R.string.sign_id_lsa
     SignLanguageId.ASL -> R.string.sign_id_asl
+    SignLanguageId.ASL250 -> R.string.sign_id_asl250
     SignLanguageId.LSE -> R.string.sign_id_lse
     SignLanguageId.BSL -> R.string.sign_id_bsl
     SignLanguageId.LIBRAS -> R.string.sign_id_libras
