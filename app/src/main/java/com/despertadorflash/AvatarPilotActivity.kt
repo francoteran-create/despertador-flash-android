@@ -87,7 +87,12 @@ class AvatarPilotActivity : ComponentActivity() {
                     slowFrames = aboveBudget
                 }
             }
-        }.also { window.addOnFrameMetricsAvailableListener(it, Handler(Looper.getMainLooper())) }
+        }.let { listener ->
+            runCatching {
+                window.addOnFrameMetricsAvailableListener(listener, Handler(Looper.getMainLooper()))
+                listener
+            }.getOrNull()
+        }
     }
 
     override fun onPause() {
@@ -104,10 +109,13 @@ class AvatarPilotActivity : ComponentActivity() {
         val breath = remember { Animatable(0f) }
         val blink = remember { Animatable(0f) }
         var taps by remember { mutableIntStateOf(0) }
+        var playedTap by remember { mutableIntStateOf(0) }
         LaunchedEffect(active, motion, taps) {
             if (!active || !motion) {
+                playedTap = taps
                 response.snapTo(0f)
-            } else if (taps > 0) {
+            } else if (taps != playedTap) {
+                playedTap = taps
                 response.snapTo(1f)
                 response.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
             }

@@ -16,7 +16,7 @@
     <string name="assistant_no_signs">Enseñá una seña personal con tres muestras para asignarla.</string>
     <string name="assistant_unassigned">Sin asignar</string>
     <string name="assistant_external_title">Enviar con ChatGPT externo</string>
-    <string name="assistant_external_detail">AURORA copiará la consulta y abrirá ChatGPT en el navegador. Pegala allí y pedí una respuesta en castellano. Elegí qué información enviás.</string>
+    <string name="assistant_external_detail">AURORA copiará la consulta con un pedido de respuesta en castellano y abrirá ChatGPT en el navegador. Pegala allí y elegí qué información enviás.</string>
     <string name="assistant_external_open">Copiar consulta y abrir</string>
     <string name="assistant_browser_error">No se pudo abrir ChatGPT en el navegador.</string>
     <string name="assistant_error">No se pudo leer o guardar el historial privado.</string>
@@ -39,4 +39,10 @@
     <string name="hearing_lab_no_matches">Sin detecciones por encima del umbral</string>
     <string name="hearing_lab_result">Motor v2 · %1$s. %2$d ventanas · mediana %3$.2f ms (inferencia offline).</string>
     <string name="hearing_lab_fallback">Falló el ensayo v2. Se seleccionó el motor original para la siguiente prueba.</string>
+    <string name="assistant_spanish_prefix">Respondé en castellano.
+
+%1$s</string>
+    <string name="assistant_continue_context">Consulta anterior: %1$s
+Respuesta anterior: %2$s
+Quiero continuar con: %3$s</string>
 </resources>

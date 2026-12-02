@@ -133,9 +133,15 @@ class AuroraAssistantActivity : ComponentActivity() {
         when (shortcuts.entries.firstOrNull { it.value == text }?.key) {
             AssistantAction.SEND -> consultation.trim().takeIf(String::isNotEmpty)?.let { confirmation = it }
             AssistantAction.CLEAR_DRAFT -> consultation = ""
-            AssistantAction.CONTINUE -> consultation = consultation.ifBlank { history.lastOrNull()?.query.orEmpty() }
+            AssistantAction.CONTINUE -> continueConversation()
             null -> status = R.string.assistant_unassigned_detected
         }
+    }
+
+    private fun continueConversation() {
+        val turn = history.lastOrNull() ?: return
+        consultation = getString(R.string.assistant_continue_context, turn.query.take(1200),
+            turn.answer.take(2000), consultation.take(500)).take(4000)
     }
 
     private fun submit(query: String) {
@@ -147,7 +153,7 @@ class AuroraAssistantActivity : ComponentActivity() {
                     is AssistantDelivery.Browser -> {
                         if (!persist(history + AssistantTurn(query))) return@launch
                         getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText(getString(R.string.assistant_query), query))
+                            .setPrimaryClip(ClipData.newPlainText(getString(R.string.assistant_query), getString(R.string.assistant_spanish_prefix, query)))
                         startActivity(Intent(Intent.ACTION_VIEW, delivery.url))
                         consultation = ""
                     }
@@ -196,6 +202,8 @@ class AuroraAssistantActivity : ComponentActivity() {
                 Button(onClick = { confirmation = consultation.trim() }, enabled = consultation.isNotBlank() && !sending,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.assistant_send)) }
                 if (status != 0) Text(stringResource(status), color = yellow)
+                if (history.isNotEmpty()) TextButton(onClick = ::continueConversation,
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.assistant_continue)) }
                 if (shortcuts.isNotEmpty()) TextButton(onClick = { launchSigns(true) },
                     modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.assistant_run_action)) }
                 TextButton(onClick = { settings = true }, modifier = Modifier.heightIn(min = 48.dp)) {

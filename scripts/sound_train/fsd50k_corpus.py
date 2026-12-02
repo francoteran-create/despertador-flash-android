@@ -90,7 +90,7 @@ def candidates(root, extended=False):
 
 
 
-def prepare(root, output, limit, allow_subset=False, extended=False):
+def prepare(root, output, limit, allow_subset=False, extended=False, low_volume=False):
     import math
     import numpy as np
     from scipy.io import wavfile
@@ -176,6 +176,12 @@ def prepare(root, output, limit, allow_subset=False, extended=False):
             add(f"{split}-mix-{index}", mixed, split, group, labels | other[1], "CC-BY-4.0",
                 "FSD50K curated dataset CC BY 4.0; " + "; ".join((attribution, other[3], noise[3])),
                 f"mixed_{db}dB_SNR")
+        # Keep validation and test identical when testing the low-volume training intervention.
+        if low_volume and split == "train":
+            for index, (wave, labels, license, attribution) in enumerate(positives):
+                gain = (-24, -30)[index % 2]
+                add(f"train-extra-quiet-{index}", wave * 10 ** (gain / 20), split,
+                    "aurora-mix-train", labels, license, attribution, f"train_gain_{gain}dB")
         print(json.dumps({"split": split, "originals": dict(counts), "seconds_with_variants": duration[split]}), flush=True)
     manifest = output / "manifest.csv"
     with manifest.open("w", newline="", encoding="utf-8") as stream:
@@ -192,5 +198,6 @@ if __name__ == "__main__":
     parser.add_argument("--limit", type=int, default=90)
     parser.add_argument("--allow-subset", action="store_true", help="Use a partial local download for a smoke test")
     parser.add_argument("--extended", action="store_true")
+    parser.add_argument("--low-volume", action="store_true", help="Add quieter positives to training only")
     args = parser.parse_args()
-    prepare(args.input, args.output, args.limit, args.allow_subset, args.extended)
+    prepare(args.input, args.output, args.limit, args.allow_subset, args.extended, args.low_volume)
