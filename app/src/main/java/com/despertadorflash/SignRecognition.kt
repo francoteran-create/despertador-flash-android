@@ -239,16 +239,16 @@ internal class SignSession(
     private val pending = PersonalSignPackage()
     private var generation = 0L
 
-    private data class Sample(val label: String, val staged: Boolean, var started: Long? = null, val frames: MutableList<SignFrame> = mutableListOf())
+    private data class Sample(val label: String, val staged: Boolean, val manual: Boolean, var started: Long? = null, val frames: MutableList<SignFrame> = mutableListOf())
 
     @Synchronized fun canTeach(label: String) = storageAvailable && label.isNotBlank() && label.length <= SignDictionary.maxText &&
         (label in personal.labels() || personal.labels().size < PersonalSignPackage.maxLabels)
 
-    @Synchronized fun teach(label: String, staged: Boolean = false): Boolean {
+    @Synchronized fun teach(label: String, staged: Boolean = false, manual: Boolean = false): Boolean {
         val cleaned = label.trim()
         if (sample != null || !canTeach(cleaned)) return false
         rolling.clear()
-        sample = Sample(cleaned, staged)
+        sample = Sample(cleaned, staged, manual)
         return true
     }
 
@@ -280,6 +280,22 @@ internal class SignSession(
         val remaining = entries.filterIndexed { i, _ -> i != index }
         val next = if (remaining.isEmpty()) dictionary.examples - label else dictionary.examples + (label to remaining)
         return commit(dictionary.copy(examples = next))
+    }
+
+    @Synchronized fun finishManualSample(): SignSampleResult? {
+        val active = sample?.takeIf { it.manual } ?: return null
+        return finishSample(active)
+    }
+
+    private fun finishSample(active: Sample): SignSampleResult {
+        sample = null
+        if (active.staged) {
+            return if (pending.teach(active.label, active.frames)) SignSampleResult.STAGED else SignSampleResult.INSUFFICIENT
+        }
+        if (!personal.teach(active.label, active.frames)) return SignSampleResult.INSUFFICIENT
+        val saved = commit(dictionary.copy(examples = personal.snapshot()))
+        if (!saved) personal.restore(dictionary.examples)
+        return if (saved) SignSampleResult.SAVED else SignSampleResult.STORAGE_FAILURE
     }
 
     @Synchronized fun cancelSample() { sample = null }
@@ -350,18 +366,10 @@ internal class SignSession(
             val preparation = if (active.staged) 0L else 650L
             if (frame.time - started < preparation) return SignObservation(frame.hasHands, phase = SignSamplePhase.PREPARE)
             active.frames.add(frame.copy(aslWide = null))
-            if (frame.time - started < preparation + 1350) return SignObservation(frame.hasHands, phase = SignSamplePhase.RECORD)
-            sample = null
-            if (active.staged) {
-                val adequate = pending.teach(active.label, active.frames)
-                return SignObservation(frame.hasHands,
-                    sampleResult = if (adequate) SignSampleResult.STAGED else SignSampleResult.INSUFFICIENT)
+            if (active.manual || frame.time - started < preparation + 1350) {
+                return SignObservation(frame.hasHands, phase = SignSamplePhase.RECORD)
             }
-            if (!personal.teach(active.label, active.frames))
-                return SignObservation(frame.hasHands, sampleResult = SignSampleResult.INSUFFICIENT)
-            val saved = commit(dictionary.copy(examples = personal.snapshot()))
-            if (!saved) personal.restore(dictionary.examples)
-            return SignObservation(frame.hasHands, sampleResult = if (saved) SignSampleResult.SAVED else SignSampleResult.STORAGE_FAILURE)
+            return SignObservation(frame.hasHands, sampleResult = finishSample(active))
         }
         if (rolling.lastOrNull()?.let { frame.time - it.time > 450 } == true) {
             rolling.clear()

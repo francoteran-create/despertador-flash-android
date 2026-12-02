@@ -25,7 +25,7 @@
     <string name="sign_no_language">Usá señas enseñadas por vos. Las frases guardadas se insertan tal como las escribiste.</string>
     <string name="sign_teach">Enseñar seña o letra</string>
     <string name="sign_teach_label">Texto de la seña</string>
-    <string name="sign_teach_help">Elegí una letra, palabra o mensaje. Tomá al menos tres muestras con el mismo movimiento. AURORA guarda las características en privado en este teléfono.</string>
+    <string name="sign_teach_help">Escribí el significado. Grabá y detené cada muestra. Guardá después de tres muestras válidas. Las características quedan en este teléfono.</string>
     <string name="sign_take_sample">Tomar muestra %1$d de %2$d</string>
     <string name="sign_taking_sample">Muestra en curso…</string>
     <string name="sign_sample_count">«%1$s» · %2$d muestras (mínimo %3$d)</string>
@@ -80,6 +80,10 @@
     <string name="sign_start_camera">INICIAR CÁMARA</string>
     <string name="sign_teach_mode">ENSEÑAR UNA SEÑA</string>
     <string name="sign_teach_meaning">¿Qué significa esta seña?</string>
+    <string name="sign_start_recognizing">RECONOCER</string>
+    <string name="sign_stop_recording">DETENER GRABACIÓN</string>
+    <string name="sign_show_options">Opciones de reconocimiento</string>
+    <string name="sign_hide_options">Ocultar opciones de reconocimiento</string>
     <string name="sign_record">GRABAR SEÑA</string>
     <string name="sign_record_busy">Esperá a que termine el guardado.</string>
     <string name="sign_record_start_camera">Para grabar, tocá INICIAR CÁMARA y autorizá el permiso.</string>

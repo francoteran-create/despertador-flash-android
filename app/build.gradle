@@ -6,7 +6,7 @@ plugins {
 def brand = new Properties()
 rootProject.file("config/branding.properties").withReader("UTF-8") { brand.load(it) }
 def brandName = brand.getProperty("commercialName")
-def betaVersion = "4.48"
+def betaVersion = "4.49"
 
 tasks.register("verifyCommercialBrand") {
  doLast {
@@ -33,8 +33,8 @@ android {
   applicationId 'com.despertadorflash'
   minSdk 24
   targetSdk 35
-  versionCode 89
-  versionName '4.48-functional-beta'
+  versionCode 90
+  versionName '4.49-signs-beta'
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   manifestPlaceholders = [brandLauncherIcon: brand.getProperty("launcherIcon")]
   resValue 'string', 'brand_name', brandName

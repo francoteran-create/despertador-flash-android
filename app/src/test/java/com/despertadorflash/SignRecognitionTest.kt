@@ -81,6 +81,22 @@ class SignRecognitionTest {
         assertNull(session.update(generation, sample().first()))
     }
 
+    @Test fun manualRecordingFinishesOnlyOnStopAndRejectsTooShortSamples() {
+        val session = SignSession()
+        val generation = session.resetSignal()
+        assertTrue(session.teach("Hola", staged = true, manual = true))
+        assertEquals(SignSampleResult.INSUFFICIENT, session.finishManualSample())
+        assertTrue(session.teach("Hola", staged = true, manual = true))
+        sample(2200).forEach { frame ->
+            assertNull(session.update(generation, frame)?.sampleResult)
+        }
+        assertEquals(0, session.pendingCount("Hola"))
+        assertEquals(SignSampleResult.STAGED, session.finishManualSample())
+        assertNull(session.finishManualSample())
+        assertEquals(1, session.pendingCount("Hola"))
+        assertTrue(session.labels().isEmpty())
+    }
+
     @Test fun stagedSamplesCanBeRetakenAndOnlyPersistAfterExplicitSave() {
         val store = object : SignDictionaryStore {
             var value = SignDictionary()
