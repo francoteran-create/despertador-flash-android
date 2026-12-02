@@ -15,7 +15,10 @@ internal fun SignLibrary(
     favorites: List<String>,
     draft: String,
     enabled: Boolean,
+    showDictionary: Boolean,
     onTrain: (String) -> Unit,
+    onPractice: (String) -> Unit,
+    onManage: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     onClear: () -> Unit,
@@ -23,7 +26,6 @@ internal fun SignLibrary(
     onInsertFavorite: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit
 ) {
-    var dictionary by remember { mutableStateOf(false) }
     var shortcuts by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<String?>(null) }
@@ -53,15 +55,21 @@ internal fun SignLibrary(
             }
         }
     }
-    TextButton(onClick = { dictionary = !dictionary }, modifier = Modifier.heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.sign_dictionary))
-    }
-    if (dictionary) {
+    if (showDictionary) {
         if (labels.isEmpty()) Text(stringResource(R.string.sign_dictionary_empty))
         labels.forEach { (label, samples) ->
             HorizontalDivider()
             Text(stringResource(R.string.sign_sample_count, label, samples, PersonalSignPackage.samplesRequired),
                 modifier = Modifier.padding(top = 5.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                TextButton(onClick = { onPractice(label) },
+                    enabled = enabled && samples >= PersonalSignPackage.samplesRequired) {
+                    Text(stringResource(R.string.sign_practice))
+                }
+                TextButton(onClick = { onManage(label) }, enabled = enabled) {
+                    Text(stringResource(R.string.sign_manage_samples))
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 TextButton(onClick = { onTrain(label) }, enabled = enabled) { Text(stringResource(R.string.sign_more_samples)) }
                 TextButton(onClick = { rename = label }, enabled = enabled) { Text(stringResource(R.string.sign_edit)) }

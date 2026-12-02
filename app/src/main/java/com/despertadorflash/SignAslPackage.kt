@@ -55,7 +55,8 @@ internal class AslSignPackage private constructor(
     private val hash: String
 ) : SignLanguagePackage, AutoCloseable {
     override val language = SignLanguageId.ASL
-    val vocabulary = names.size - 1
+    val knownSigns = names.filterIndexed { index, _ -> index != rejectIndex }
+    val vocabulary = knownSigns.size
     private var runtime: Interpreter? = null
     private var closed = false
     private var invalid = false

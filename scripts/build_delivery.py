@@ -58,7 +58,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
         paragraph("AURORA | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.46 · Hearing Engine",small),
+        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.46 · Inteligencia visual y auditiva",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -107,6 +107,11 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     hearing_heading, *hearing_paragraphs = hearing_evidence.strip().split("\n\n")
     head(hearing_heading.removeprefix("# "))
     for evidence_paragraph in hearing_paragraphs:
+        add(evidence_paragraph)
+    visual_evidence = (ROOT / "docs/master-inteligencia-4.46.md").read_text(encoding="utf-8")
+    visual_heading, *visual_paragraphs = visual_evidence.strip().split("\n\n")
+    head(visual_heading.removeprefix("# "))
+    for evidence_paragraph in visual_paragraphs:
         add(evidence_paragraph)
     head("2 | YA IMPLEMENTADO Y COMPILADO")
     item("ASL 4.44", "Paquete experimental offline de tres señas aisladas: Hola, Sí y No. La clase de rechazo se entrenó con otra seña. El modelo GRU FP16 pesa 79.372 bytes. Usa 20 pasos de coordenadas de ambas manos con referencia de hombros. La inferencia local usa LiteRT, un hilo, umbral 0,85, margen 0,28 y confirmación temporal para evitar emisiones repetidas.")
@@ -495,7 +500,7 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.46-hearing-engine-beta":
+    if not version or version[1] != "4.46-visual-audio-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:

@@ -81,6 +81,33 @@ class SignRecognitionTest {
         assertNull(session.update(generation, sample().first()))
     }
 
+    @Test fun stagedSamplesCanBeRetakenAndOnlyPersistAfterExplicitSave() {
+        val store = object : SignDictionaryStore {
+            var value = SignDictionary()
+            override fun load() = value
+            override fun save(dictionary: SignDictionary) { value = dictionary }
+        }
+        val session = SignSession(store = store)
+        val run = session.resetSignal()
+        fun capture(offset: Long) {
+            assertTrue(session.teach("Hola", staged = true))
+            val results = sample(1400).mapNotNull { session.update(run, it.copy(time = it.time + offset))?.sampleResult }
+            assertEquals(listOf(SignSampleResult.STAGED), results)
+        }
+        capture(0)
+        assertFalse(session.savePending("Hola"))
+        assertTrue(session.removePending("Hola", 0))
+        assertEquals(0, session.pendingCount("Hola"))
+        repeat(3) { capture(2000L * (it + 1)) }
+        assertTrue(SignSession(store = store).labels().isEmpty())
+        assertTrue(session.savePending("Hola"))
+        assertEquals(0, session.pendingCount("Hola"))
+        val restored = SignSession(store = store)
+        assertEquals(mapOf("Hola" to 3), restored.labels())
+        assertTrue(restored.deleteSample("Hola", 1))
+        assertEquals(mapOf("Hola" to 2), SignSession(store = store).labels())
+    }
+
     @Test fun draftsJoinConsecutiveLettersAndRespectManualSpace() {
         val draft = SignDraft()
         val a = draft.append("", "A")

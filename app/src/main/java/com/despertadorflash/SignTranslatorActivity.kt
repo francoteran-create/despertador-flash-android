@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
+import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import android.view.WindowManager
@@ -18,6 +19,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
@@ -32,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +50,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import java.util.Locale
 
 class SignTranslatorActivity : ComponentActivity() {
+    private enum class SignMode { RECOGNIZE, TEACH, DICTIONARY }
+
+    private var mode by mutableStateOf(SignMode.RECOGNIZE)
+    private var countdown by mutableIntStateOf(0)
+    private var recordingJob: Job? = null
+    private var pendingCounts by mutableStateOf<Map<String, Int>>(emptyMap())
+    private var practiceLabel by mutableStateOf<String?>(null)
+    private var confidence by mutableStateOf<Boolean?>(null)
     private val asl by lazy { AslSignPackage.load(this) }
     private val session by lazy { SignSession(listOfNotNull(asl), PrivateSignDictionary(this)) }
     private val formatter = SignDraft()
@@ -124,6 +140,10 @@ class SignTranslatorActivity : ComponentActivity() {
     }
 
     private fun stopCapture() {
+        recordingJob?.cancel()
+        recordingJob = null
+        countdown = 0
+        confidence = null
         val previous = camera
         camera = null
         previous?.close()
@@ -147,13 +167,23 @@ class SignTranslatorActivity : ComponentActivity() {
 
     private fun showObservation(observation: SignObservation, currentMetrics: SignCameraMetrics?) {
         hands = observation.hands
-        if (!observation.hands) matched = false else observation.matched?.let { matched = it }
+        if (!observation.hands) {
+            matched = false
+            confidence = null
+        } else observation.matched?.let {
+            matched = it
+            confidence = it
+        }
         if (currentMetrics != null) metrics = currentMetrics
         if (observation.phase == SignSamplePhase.RECORD) feedback = getString(R.string.sign_recording_sample)
         if (observation.sampleResult != null) {
+            recordingJob?.cancel()
+            recordingJob = null
             takingSample = false
             refreshLibrary()
+            updatePending(sampleLabel)
             feedback = when (observation.sampleResult) {
+                SignSampleResult.STAGED -> getString(R.string.sign_sample_staged)
                 SignSampleResult.SAVED -> getString(R.string.sign_sample_count, sampleLabel,
                     labels[sampleLabel] ?: 0, PersonalSignPackage.samplesRequired)
                 SignSampleResult.INSUFFICIENT -> getString(R.string.sign_sample_failed)
@@ -162,9 +192,13 @@ class SignTranslatorActivity : ComponentActivity() {
         }
         if (!observation.hands) alternatives = emptyList()
         observation.options?.let { alternatives = if (observation.matched == false) it else emptyList() }
+        if (mode != SignMode.RECOGNIZE) return
         observation.token?.let { token ->
             corrections = observation.options.orEmpty().filterNot { it == token }
-            appendSign(token)
+            val target = practiceLabel
+            if (target == null) appendSign(token)
+            else feedback = getString(if (token == target) R.string.sign_practice_correct
+                else R.string.sign_practice_other, token)
         }
     }
 
@@ -198,13 +232,41 @@ class SignTranslatorActivity : ComponentActivity() {
         }
     }
 
+    private fun updatePending(label: String) {
+        val count = session.pendingCount(label)
+        pendingCounts = if (count == 0) pendingCounts - label else pendingCounts + (label to count)
+    }
+
     private fun teach(label: String) {
-        if (session.teach(label)) {
-            sampleLabel = label
-            takingSample = true
-            feedback = getString(R.string.sign_preparing_sample)
-        } else if (!session.canTeach(label)) {
-            feedback = getString(R.string.sign_vocab_limit)
+        val activeCamera = camera ?: return
+        sampleLabel = label
+        takingSample = true
+        countdown = 3
+        feedback = ""
+        recordingJob = lifecycleScope.launch {
+            repeat(3) { delay(1000); countdown-- }
+            if (camera !== activeCamera || !session.teach(label, staged = true)) {
+                takingSample = false
+                feedback = getString(R.string.sign_sample_failed)
+                return@launch
+            }
+            feedback = getString(R.string.sign_recording_sample)
+            delay(5000)
+            session.cancelSample()
+            takingSample = false
+            feedback = getString(R.string.sign_sample_failed)
+        }
+    }
+
+    private fun saveTeaching(label: String) {
+        if (libraryBusy || takingSample) return
+        libraryBusy = true
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) { session.savePending(label) }
+            refreshLibrary()
+            updatePending(label)
+            feedback = getString(if (saved) R.string.sign_dictionary_saved else R.string.sign_storage_error)
+            libraryBusy = false
         }
     }
 
@@ -272,7 +334,9 @@ class SignTranslatorActivity : ComponentActivity() {
             return
         }
         var languageMenu by remember { mutableStateOf(false) }
-        var teaching by remember { mutableStateOf(false) }
+        val focus = LocalFocusManager.current
+        var guidesOpen by remember { mutableStateOf(false) }
+        var managing by remember { mutableStateOf<String?>(null) }
         var label by remember { mutableStateOf("") }
         var sharing by remember { mutableStateOf<String?>(null) }
         var diagnostics by remember { mutableStateOf(false) }
@@ -283,147 +347,226 @@ class SignTranslatorActivity : ComponentActivity() {
         val uiScope = rememberCoroutineScope()
         LaunchedEffect(feed, diagnostics) { feed?.diagnostics = diagnostics }
         val trained = labels.count { it.value >= PersonalSignPackage.samplesRequired }
-        val attempts = labels[label.trim()] ?: 0
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 13.dp)) {
+        val entry = label.trim()
+        val buffered = pendingCounts[entry] ?: 0
+        val attempts = (labels[entry] ?: 0) + buffered
+        val teaching = mode == SignMode.TEACH
+        fun selectMode(next: SignMode) {
+            if (mode == next) return
+            stopCapture()
+            practiceLabel = null
+            feedback = ""
+            if (next == SignMode.TEACH) {
+                session.select(SignLanguageId.PERSONAL)
+                selectedLanguage = SignLanguageId.PERSONAL
+            }
+            mode = next
+            uiScope.launch { scroll.scrollTo(0) }
+        }
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 13.dp)) {
             NeonHeader(stringResource(R.string.sign_open), ::finish)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { selectMode(SignMode.RECOGNIZE) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = mode == SignMode.RECOGNIZE }) {
+                    Text(stringResource(R.string.sign_recognize_mode), color = cyan)
+                }
+                TextButton(onClick = { selectMode(SignMode.DICTIONARY) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = mode == SignMode.DICTIONARY }) {
+                    Text(stringResource(R.string.sign_dictionary_mode), color = cyan)
+                }
+            }
+            if (teaching) {
+                val unavailable = when {
+                    takingSample -> null
+                    libraryBusy -> R.string.sign_record_busy
+                    !session.storageAvailable -> R.string.sign_storage_load_error
+                    feed == null && cameraError == getString(R.string.sign_camera_denied) -> R.string.sign_record_permission
+                    feed == null && cameraError.isNotBlank() -> R.string.sign_camera_error
+                    feed == null -> R.string.sign_record_start_camera
+                    hands == null -> R.string.sign_camera_loading
+                    hands == false -> R.string.sign_record_show_hands
+                    entry.isBlank() -> R.string.sign_record_enter_meaning
+                    !session.canTeach(entry) -> R.string.sign_vocab_limit
+                    else -> null
+                }
+                SignAction(R.string.sign_record, Color(0xFFFF526B),
+                    enabled = unavailable == null && !takingSample, recording = true) { focus.clearFocus(); teach(entry) }
+                if (countdown > 0 || takingSample) Text(
+                    if (countdown > 0) stringResource(R.string.sign_countdown, countdown)
+                    else stringResource(R.string.sign_recording_sample),
+                    color = Color(0xFFFF657D), style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                unavailable?.let { Text(stringResource(it), color = yellow, style = MaterialTheme.typography.bodySmall) }
+            }
+
             Column(Modifier.weight(1f).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box {
-                    TextButton(onClick = { languageMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.sign_language_option, stringResource(signLanguageLabel(selectedLanguage))))
-                    }
-                    DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
-                        session.packages.forEach { pack ->
-                            DropdownMenuItem(text = { Text(stringResource(signLanguageLabel(pack.language))) },
-                                onClick = {
-                                    if (selectedLanguage != pack.language) {
-                                        stopCapture()
-                                        session.select(pack.language)
-                                        selectedLanguage = pack.language
-                                    }
-                                    languageMenu = false
-                                })
-                        }
-                    }
-                }
-                TextButton(onClick = { stopCapture(); packageManagerOpen = true },
-                    modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.sign_packages_title))
-                }
-                val scope = if (selectedLanguage == SignLanguageId.ASL)
-                    stringResource(R.string.sign_asl_scope, asl?.vocabulary ?: 0)
-                else stringResource(R.string.sign_no_language)
-                Text(scope, style = MaterialTheme.typography.bodySmall)
-                val shape = RoundedCornerShape(16.dp)
-                Box(Modifier.fillMaxWidth().height(210.dp).clip(shape).background(nearBlack)
-                    .border(1.dp, cyan.copy(alpha = .55f), shape), contentAlignment = Alignment.Center) {
-                    if (feed != null) {
-                        key(feed) {
-                            val view = remember {
-                                PreviewView(this@SignTranslatorActivity).apply {
-                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                                    scaleType = PreviewView.ScaleType.FIT_CENTER
+                if (mode != SignMode.DICTIONARY) {
+                    SignAction(if (feed == null) R.string.sign_start_camera else R.string.sign_stop,
+                        cyan, enabled = !takingSample, onClick = ::toggleCapture)
+                    if (!teaching) SignAction(R.string.sign_teach_mode, Color(0xFFC593FF)) { selectMode(SignMode.TEACH) }
+                    if (teaching) {
+                        Text(stringResource(R.string.sign_teach_help), style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(label, { label = it.take(SignDictionary.maxText) }, Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.sign_teach_meaning)) },
+                            textStyle = MaterialTheme.typography.titleLarge, enabled = !takingSample && !libraryBusy, maxLines = 3)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            repeat(PersonalSignPackage.samplesRequired) { index ->
+                                val ready = attempts > index
+                                Surface(Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                                    color = if (ready) Color(0xFF174C3B) else Color(0xFF232233)) {
+                                    Text(stringResource(if (ready) R.string.sign_indicator_ready else R.string.sign_indicator_pending,
+                                        index + 1), modifier = Modifier.padding(8.dp),
+                                        color = Color.White, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                            AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
-                            LaunchedEffect(feed) { feed.attach(view, frontCamera) }
                         }
-                    } else Text(stringResource(R.string.sign_camera_closed), style = MaterialTheme.typography.labelLarge)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = ::toggleCapture, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(if (feed == null) R.string.sign_start else R.string.sign_stop))
+                        if (buffered > 0) TextButton(onClick = {
+                            session.removePending(entry, buffered - 1)
+                            updatePending(entry)
+                            feedback = getString(R.string.sign_sample_retry)
+                        }, enabled = !takingSample && !libraryBusy, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.sign_repeat_latest))
+                        }
+                        SignAction(R.string.sign_save_dictionary, Color(0xFF53E6A4),
+                            enabled = buffered > 0 && attempts >= PersonalSignPackage.samplesRequired && !takingSample && !libraryBusy) {
+                            focus.clearFocus()
+                            saveTeaching(entry)
+                        }
+                        if (feedback.isNotBlank() && !takingSample) Text(feedback,
+                            color = if (feedback == stringResource(R.string.sign_dictionary_saved)) Color(0xFF53E6A4) else yellow,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
-                    TextButton(onClick = ::exchangeCamera, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.sign_lsa_availability), style = MaterialTheme.typography.bodyMedium)
+                    if (!teaching) Box {
+                        TextButton(onClick = { languageMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.sign_language_option, stringResource(signLanguageLabel(selectedLanguage))))
+                        }
+                        DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                            session.packages.forEach { pack ->
+                                DropdownMenuItem(text = { Text(stringResource(signLanguageLabel(pack.language))) },
+                                    onClick = {
+                                        if (selectedLanguage != pack.language) {
+                                            stopCapture()
+                                            session.select(pack.language)
+                                            selectedLanguage = pack.language
+                                        }
+                                        languageMenu = false
+                                    })
+                            }
+                        }
+                    }
+                    if (!teaching) TextButton(onClick = { stopCapture(); packageManagerOpen = true },
+                        modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.sign_packages_title))
+                    }
+                    val scope = if (selectedLanguage == SignLanguageId.ASL)
+                        stringResource(R.string.sign_asl_scope, asl?.vocabulary ?: 0)
+                    else stringResource(R.string.sign_no_language)
+                    Text(scope, style = MaterialTheme.typography.bodySmall)
+                    if (!teaching && selectedLanguage == SignLanguageId.ASL) {
+                        Text(stringResource(R.string.sign_asl_vocabulary, asl?.knownSigns.orEmpty().joinToString(", ")),
+                            color = cyan)
+                        TextButton(onClick = { guidesOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.sign_visual_guides))
+                        }
+                    }
+
+                    val shape = RoundedCornerShape(16.dp)
+                    Box(Modifier.fillMaxWidth().height(210.dp).clip(shape).background(nearBlack)
+                        .border(1.dp, cyan.copy(alpha = .55f), shape), contentAlignment = Alignment.Center) {
+                        if (feed != null) {
+                            key(feed) {
+                                val view = remember {
+                                    PreviewView(this@SignTranslatorActivity).apply {
+                                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                        scaleType = PreviewView.ScaleType.FIT_CENTER
+                                    }
+                                }
+                                AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+                                LaunchedEffect(feed) { feed.attach(view, frontCamera) }
+                            }
+                        } else Text(stringResource(R.string.sign_camera_closed), style = MaterialTheme.typography.labelLarge)
+                    }
+                    TextButton(onClick = ::exchangeCamera, enabled = !takingSample,
+                        modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(if (frontCamera) R.string.sign_camera_back else R.string.sign_camera_front))
                     }
-                }
-                if (cameraError.isNotBlank()) Text(cameraError, color = yellow)
-                if (feed != null) Text(stringResource(when {
-                    hands == null -> R.string.sign_camera_loading
-                    hands == false -> R.string.sign_camera_position
-                    selectedLanguage == SignLanguageId.PERSONAL && trained == 0 -> R.string.sign_pose_only
-                    matched -> R.string.sign_hands_detected
-                    else -> R.string.sign_low_confidence
-                }), style = MaterialTheme.typography.bodySmall)
-                if (selectedLanguage == SignLanguageId.PERSONAL) {
-                    TextButton(onClick = { teaching = !teaching }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.sign_teach))
+                    if (cameraError.isNotBlank()) Text(cameraError, color = yellow)
+                    if (feed != null && !teaching) {
+                        val status = if (hands == null) R.string.sign_camera_loading
+                            else if (hands == false) R.string.sign_camera_position
+                            else if (confidence == null || (selectedLanguage == SignLanguageId.PERSONAL && trained == 0)) R.string.sign_pose_only
+                            else if (matched) R.string.sign_confidence_accepted else R.string.sign_low_confidence
+                        Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
                     }
+                    practiceLabel?.let { Text(stringResource(R.string.sign_practice_target, it), color = cyan) }
                 }
-                if (teaching && selectedLanguage == SignLanguageId.PERSONAL) {
-                    Text(stringResource(R.string.sign_teach_help), style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(label, { label = it.take(SignDictionary.maxText) }, Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.sign_teach_label)) }, enabled = !takingSample, maxLines = 3)
-                    Button(onClick = { teach(label.trim()) },
-                        enabled = feed != null && hands != null && label.isNotBlank() && !takingSample && !libraryBusy,
-                        modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(if (takingSample) stringResource(R.string.sign_taking_sample)
-                            else if (attempts >= PersonalSignPackage.samplesRequired) stringResource(R.string.sign_new_sample)
-                            else stringResource(R.string.sign_take_sample, attempts + 1, PersonalSignPackage.samplesRequired))
-                    }
-                }
-                if (feedback.isNotBlank()) Text(feedback, color = yellow,
+                if (!teaching && feedback.isNotBlank()) Text(feedback, color = yellow,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (trained > 0) Text(stringResource(R.string.sign_assigned, trained), color = cyan)
-                OutlinedTextField(draft, ::edited, Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.sign_text)) },
-                    minLines = 3, maxLines = 6, textStyle = MaterialTheme.typography.headlineSmall)
-                if (alternatives.isNotEmpty()) Choices(R.string.sign_alternatives, alternatives) {
-                    corrections = emptyList()
-                    appendSign(it)
-                    alternatives = emptyList()
-                }
-                if (corrections.isNotEmpty()) Choices(R.string.sign_corrections, corrections) {
-                    draft = formatter.replaceLast(draft, it)
-                    corrections = corrections.filterNot { choice -> choice == it }
-                }
-                if (undoAvailable) TextButton(onClick = { edited(formatter.undo(draft)) }) {
-                    Text(stringResource(R.string.sign_undo))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    TextButton(onClick = { speak(draft) }, enabled = draft.isNotBlank()) {
-                        NeonSpeakerIcon(cyan, Modifier.size(20.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(stringResource(R.string.sign_speak))
+                if (mode != SignMode.DICTIONARY) {
+                    OutlinedTextField(draft, ::edited, Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.sign_text)) },
+                        minLines = 3, maxLines = 6, textStyle = MaterialTheme.typography.headlineSmall)
+                    if (alternatives.isNotEmpty()) Choices(R.string.sign_alternatives, alternatives) {
+                        corrections = emptyList()
+                        appendSign(it)
+                        alternatives = emptyList()
                     }
-                    TextButton(onClick = {
-                        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
-                            ClipData.newPlainText(getString(R.string.sign_text), draft))
-                        toast(R.string.sign_copied)
-                    }, enabled = draft.isNotBlank()) { Text(stringResource(R.string.sign_copy)) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    TextButton(onClick = { sharing = draft }, enabled = draft.isNotBlank()) {
-                        Text(stringResource(R.string.sign_share))
+                    if (corrections.isNotEmpty()) Choices(R.string.sign_corrections, corrections) {
+                        draft = formatter.replaceLast(draft, it)
+                        corrections = corrections.filterNot { choice -> choice == it }
                     }
-                    TextButton(onClick = { edited("") }, enabled = draft.isNotEmpty()) {
-                        Text(stringResource(R.string.sign_clear))
+                    if (undoAvailable) TextButton(onClick = { edited(formatter.undo(draft)) }) {
+                        Text(stringResource(R.string.sign_undo))
                     }
-                    TextButton(onClick = { edited(draft + " ") }, enabled = draft.isNotBlank() && draft.length < 4000) {
-                        Text(stringResource(R.string.sign_space))
-                    }
-                }
-                TextButton(onClick = { changeFullText(true) }, enabled = draft.isNotBlank()) {
-                    Text(stringResource(R.string.sign_full_text))
-                }
-                SignLibrary(labels, favorites, draft, !libraryBusy && !takingSample,
-                    onTrain = { text ->
-                        if (selectedLanguage != SignLanguageId.PERSONAL) {
-                            stopCapture()
-                            session.select(SignLanguageId.PERSONAL)
-                            selectedLanguage = SignLanguageId.PERSONAL
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        FilledTonalButton(onClick = { speak(draft) }, enabled = draft.isNotBlank()) {
+                            NeonSpeakerIcon(cyan, Modifier.size(20.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(stringResource(R.string.sign_speak))
                         }
-                        teaching = true
+                        FilledTonalButton(onClick = {
+                            getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
+                                ClipData.newPlainText(getString(R.string.sign_text), draft))
+                            toast(R.string.sign_copied)
+                        }, enabled = draft.isNotBlank()) { Text(stringResource(R.string.sign_copy)) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        FilledTonalButton(onClick = { sharing = draft }, enabled = draft.isNotBlank()) {
+                            Text(stringResource(R.string.sign_share))
+                        }
+                        FilledTonalButton(onClick = { edited("") }, enabled = draft.isNotEmpty()) {
+                            Text(stringResource(R.string.sign_clear))
+                        }
+                        TextButton(onClick = { edited(draft + " ") }, enabled = draft.isNotBlank() && draft.length < 4000) {
+                            Text(stringResource(R.string.sign_space))
+                        }
+                    }
+                    TextButton(onClick = { changeFullText(true) }, enabled = draft.isNotBlank()) {
+                        Text(stringResource(R.string.sign_full_text))
+                    }
+                }
+                if (!teaching) SignLibrary(labels, favorites, draft, !libraryBusy && !takingSample,
+                    showDictionary = mode == SignMode.DICTIONARY,
+                    onTrain = { text ->
+                        selectMode(SignMode.TEACH)
                         label = text
-                        if (camera != null && hands != null) teach(text)
-                        uiScope.launch { scroll.animateScrollTo(0) }
                     },
+                    onPractice = { text ->
+                        selectMode(SignMode.RECOGNIZE)
+                        session.select(SignLanguageId.PERSONAL)
+                        selectedLanguage = SignLanguageId.PERSONAL
+                        practiceLabel = text
+                    },
+                    onManage = { managing = it },
                     onRename = { old, new -> writeLibrary { session.rename(old, new) } },
                     onDelete = { text -> writeLibrary { session.delete(text) } },
                     onClear = {
                         stopCapture()
                         writeLibrary { session.clearAll() }
+                        pendingCounts = emptyMap()
                     },
                     onAddFavorite = { text -> writeLibrary { session.addFavorite(text) } },
                     onInsertFavorite = { text ->
@@ -437,6 +580,44 @@ class SignTranslatorActivity : ComponentActivity() {
             }
             Warning()
         }
+        if (guidesOpen) {
+            val lessons = listOf(
+                R.string.sign_asl_hello to "https://www.lifeprint.com/asl101/pages-signs/h/hello.htm",
+                R.string.sign_asl_yes to "https://www.lifeprint.com/asl101/pages-signs/y/yes.htm",
+                R.string.sign_asl_no to "https://www.lifeprint.com/asl101/pages-signs/n/no.htm"
+            )
+            AlertDialog(onDismissRequest = { guidesOpen = false },
+                title = { Text(stringResource(R.string.sign_visual_guides)) },
+                text = {
+                    Column {
+                        Text(stringResource(R.string.sign_visual_guides_help))
+                        lessons.forEach { (label, url) ->
+                            TextButton(onClick = {
+                                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                    .onFailure { toast(R.string.sign_visual_guides_unavailable) }
+                            }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(label)) }
+                        }
+                    }
+                }, confirmButton = {
+                    TextButton(onClick = { guidesOpen = false }) { Text(stringResource(android.R.string.ok)) }
+                })
+        }
+        managing?.let { name ->
+            AlertDialog(onDismissRequest = { managing = null },
+                title = { Text(stringResource(R.string.sign_manage_samples)) },
+                text = {
+                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                        items((0 until (labels[name] ?: 0)).toList()) { index ->
+                            TextButton(onClick = { writeLibrary { session.deleteSample(name, index) } },
+                                enabled = !libraryBusy, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.sign_delete_sample, index + 1))
+                            }
+                        }
+                    }
+                }, confirmButton = {
+                    TextButton(onClick = { managing = null }) { Text(stringResource(android.R.string.ok)) }
+                })
+        }
         sharing?.let { pending ->
             AlertDialog(onDismissRequest = { sharing = null }, title = { Text(stringResource(R.string.sign_share_title)) },
                 text = {
@@ -447,6 +628,22 @@ class SignTranslatorActivity : ComponentActivity() {
                 },
                 confirmButton = { TextButton(onClick = { sharing = null; share(pending) }) { Text(stringResource(R.string.sign_share_confirm)) } },
                 dismissButton = { TextButton(onClick = { sharing = null }) { Text(stringResource(R.string.sign_cancel)) } })
+        }
+    }
+
+    @Composable
+    private fun SignAction(label: Int, color: Color, enabled: Boolean = true, recording: Boolean = false,
+                           onClick: () -> Unit) {
+        Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.Black,
+                disabledContainerColor = color.copy(alpha = .28f), disabledContentColor = Color.White)) {
+            if (recording) {
+                Box(Modifier.size(15.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(if (enabled) Color.Black else color))
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
         }
     }
 

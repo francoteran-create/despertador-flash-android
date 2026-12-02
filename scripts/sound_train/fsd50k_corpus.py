@@ -9,7 +9,7 @@ from pathlib import Path
 import random
 import re
 
-from yamnet_transfer import LABELS
+from yamnet_transfer import EXTENDED_LABELS, LABELS
 
 LICENSE = {
     "/publicdomain/zero/1.0/": "CC0-1.0",
@@ -27,7 +27,7 @@ def license_id(url):
     return LICENSE.get(address.path) if address.hostname in {"creativecommons.org", "www.creativecommons.org"} else None
 
 
-def label_clip(annotations, info):
+def label_clip(annotations, info, extended=False):
     context = " ".join([info.get("title", ""), " ".join(info.get("tags") or ())]).lower()
     baby = bool(re.search(r"\b(baby|infant|newborn)\b", context))
     result = set()
@@ -41,6 +41,11 @@ def label_clip(annotations, info):
         result.add("door_knock")
     if "Crying_and_sobbing" in annotations and baby:
         result.add("baby_cry")
+    if extended:
+        if "Siren" in annotations:
+            result.add("siren")
+        if "Speech" in annotations:
+            result.add("voice")
     return result
 
 
@@ -51,7 +56,7 @@ def locate(root, name, parent):
     return matches[0]
 
 
-def candidates(root):
+def candidates(root, extended=False):
     rows = []
     for original in ("dev", "eval"):
         metadata = json.loads(locate(root, f"{original}_clips_info_FSD50K.json", "FSD50K.metadata").read_text())
@@ -65,7 +70,7 @@ def candidates(root):
                 if not license or not author or not sample.isdigit():
                     continue
                 annotations = set(record["labels"].split(","))
-                labels = label_clip(annotations, info)
+                labels = label_clip(annotations, info, extended)
                 if not labels and not (annotations & HARD_NEGATIVES):
                     continue
                 rows.append((original, sample, author, license, labels))
@@ -79,13 +84,13 @@ def candidates(root):
         validation = [row for row in development if row[2].casefold() in groups]
         train = [row for row in development if row[2].casefold() not in groups]
         supports = [Counter(label for *_, labels in part for label in labels) for part in (train, validation, test)]
-        if all(counts[label] >= 8 for counts in supports for label in LABELS):
+        if all(counts[label] >= 8 for counts in supports for label in (EXTENDED_LABELS if extended else LABELS)):
             return {"train": train, "validation": validation, "test": test}
     raise ValueError("No se encontró una partición por autor con soporte suficiente")
 
 
 
-def prepare(root, output, limit, allow_subset=False):
+def prepare(root, output, limit, allow_subset=False, extended=False):
     import math
     import numpy as np
     from scipy.io import wavfile
@@ -117,7 +122,7 @@ def prepare(root, output, limit, allow_subset=False):
                             condition=condition, seconds=seconds))
         return True
 
-    for split, pool in candidates(root).items():
+    for split, pool in candidates(root, extended).items():
         rng.shuffle(pool)
         positives, negatives, counts = [], [], Counter()
         for part, sample, author, license, labels in pool:
@@ -186,5 +191,6 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--limit", type=int, default=90)
     parser.add_argument("--allow-subset", action="store_true", help="Use a partial local download for a smoke test")
+    parser.add_argument("--extended", action="store_true")
     args = parser.parse_args()
-    prepare(args.input, args.output, args.limit, args.allow_subset)
+    prepare(args.input, args.output, args.limit, args.allow_subset, args.extended)
