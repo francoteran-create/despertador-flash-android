@@ -29,13 +29,23 @@ public final class SoundEventFeedback {
  }
 
  public void onConfirmed(String label,boolean vibrateInForeground){
+  if(closed||label==null||!SoundAlertPreferences.isEnabled(context,label))return;
+  boolean vibrate=vibrateInForeground&&context.getSharedPreferences("aurora",0).getBoolean("monitor_sound_vibration",true);
+  boolean flash=context.getSharedPreferences("aurora",0).getBoolean("monitor_sound_flash",false);
+  emit(label,SoundAlertPreferences.category(label),vibrate,flash);
+ }
+
+ public void onPersonal(String label,boolean vibrate,boolean flash){
+  emit(label,SoundAlertPreferences.category(label),vibrate,flash);
+ }
+
+ private void emit(String label,String group,boolean vibrate,boolean flashEnabled){
+  if(!vibrate&&!flashEnabled)return;
   handler.post(()->{
-   if(closed||label==null||!SoundAlertPreferences.isEnabled(context,label))return;
+   if(closed)return;
    long now=SystemClock.elapsedRealtime();
    if(!policy.allowEvent(now))return;
-   String group=SoundAlertPreferences.category(label);
-   if(vibrateInForeground&&context.getSharedPreferences("aurora",0)
-     .getBoolean("monitor_sound_vibration",true)){
+   if(vibrate){
     Vibrator vibrator=(Vibrator)context.getSystemService(Context.VIBRATOR_SERVICE);
     if(vibrator!=null&&vibrator.hasVibrator()){
      long[] pattern=SoundAlertPreferences.vibrationPattern(group);
@@ -46,8 +56,6 @@ public final class SoundEventFeedback {
      }catch(SecurityException ignored){}
     }
    }
-   boolean flashEnabled=context.getSharedPreferences("aurora",0)
-    .getBoolean("monitor_sound_flash",false);
    if(!flashEnabled)return;
    if(Build.VERSION.SDK_INT<23){
     recordFlashStatus("Android no admite el control de linterna.");

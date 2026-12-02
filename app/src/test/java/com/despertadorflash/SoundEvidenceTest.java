@@ -75,4 +75,10 @@ public class SoundEvidenceTest {
   assertTrue(found.containsKey("POSIBLE PERRO LADRANDO"));
   assertTrue(SoundEvidence.fromRawScores(null).isEmpty());
  }
+ @Test public void liveRejectsWeakVoiceWithoutHidingOtherClasses(){
+  Map<String,Float> evidence=SoundEvidence.liveScores(Map.of("Speech",.49f,"Bark",.66f));
+  assertFalse(evidence.containsKey("POSIBLE VOZ HUMANA"));
+  assertTrue(evidence.containsKey("POSIBLE PERRO LADRANDO"));
+  assertTrue(SoundEvidence.liveScores(Map.of("Speech",.72f)).containsKey("POSIBLE VOZ HUMANA"));
+ }
 }

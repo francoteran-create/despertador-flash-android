@@ -58,7 +58,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
         paragraph("AURORA | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.49 · Señas",small),
+        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.50 · Inteligencia auditiva personalizada",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -98,8 +98,11 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
     add("Pendiente ejecutar las pruebas instrumentadas y validar el perfil, TalkBack y el hardware en Samsung Galaxy S9+ con Android 10.")
-    head("AURORA 4.49 | FLUJO DE SEÑAS")
-    add("RECONOCER activa la cámara. Al enseñar, escribí el significado y tocá GRABAR SEÑA, DETENER GRABACIÓN y GUARDAR EN MI DICCIONARIO al completar tres muestras válidas. La grabación se limita a ocho segundos y el diccionario conserva sólo características locales. Las opciones de idioma y paquetes se abren por separado.")
+    personalized = (ROOT / "docs/master-audio-4.50.md").read_text(encoding="utf-8")
+    personalized_heading, *personalized_paragraphs = personalized.strip().split("\n\n")
+    head(personalized_heading.removeprefix("# "))
+    for evidence_paragraph in personalized_paragraphs:
+        add(evidence_paragraph)
     functional = (ROOT / "docs/master-funcional-4.48.md").read_text(encoding="utf-8")
     functional_heading, *functional_paragraphs = functional.strip().split("\n\n")
     head(functional_heading.removeprefix("# "))
@@ -127,7 +130,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         add(evidence_paragraph)
     head("2 | YA IMPLEMENTADO Y COMPILADO")
     item("ASL 4.44", "Paquete experimental offline de tres señas aisladas: Hola, Sí y No. La clase de rechazo se entrenó con otra seña. El modelo GRU FP16 pesa 79.372 bytes. Usa 20 pasos de coordenadas de ambas manos con referencia de hombros. La inferencia local usa LiteRT, un hilo, umbral 0,85, margen 0,28 y confirmación temporal para evitar emisiones repetidas.")
-    item("DICCIONARIO Y COMUNICACIÓN", "Hasta 16 entradas con etiquetas de hasta 240 caracteres, mín. 3 y hasta 6 muestras por entrada. Características y mensajes frecuentes se guardan en un archivo privado excluido de respaldos. Se puede añadir muestras, editar o borrar entradas, o eliminar todos los datos del traductor. El mensaje sigue editable, con alternativas, deshacer, voz local, vista horizontal y confirmación antes del selector de aplicaciones, incluido WhatsApp si está instalado.")
+    item("DICCIONARIO Y COMUNICACIÓN", "Hasta 16 entradas con etiquetas de hasta 240 caracteres, mín. 1 y hasta 6 muestras por entrada. Características y mensajes frecuentes se guardan en un archivo privado excluido de respaldos. Se puede añadir muestras, editar o borrar entradas, o eliminar todos los datos del traductor. El mensaje sigue editable, con alternativas, deshacer, voz local, vista horizontal y confirmación antes del selector de aplicaciones, incluido WhatsApp si está instalado.")
     item("VALIDACIÓN EN HOST", "PopSign oficial. 96 clips y 27 participantes de entrenamiento, 43 y 8 de validación, 82 y 8 de prueba sin intersección de participantes. El GRU FP16 acertó 14/19 Hola, 18/23 No y 20/26 Sí, rechazó 13 de las 68 señas objetivo y produjo tres sustituciones. Rechazó 13/14 de la clase de rechazo y 10/10 de una seña ajena al entrenamiento. Son clips recortados, sin prueba de cámara en vivo.")
     item("VARIANTES Y LICENCIAS", "Se entrenaron y convirtieron TCN, GRU y LSTM con TensorFlow y LiteRT. Se eligió el GRU por el criterio conservador de validación y FP16 por tamaño e igualdad de decisiones en el conjunto medido. PopSign original y pesos derivados bajo CC BY 4.0 con atribución, sin distribuir videos o coordenadas de participantes. MediaPipe y LiteRT se documentan aparte. Datos Kaggle sujetos a acceso. Véase docs/senas-4.44.md.")
     add("El paquete es independiente y puede omitirse al compilar. Se mantienen MediaPipe Holistic y el registrador inerte de la versión anterior. Siguen pendientes el deletreo automático, la traducción de frases, la ampliación del vocabulario y la verificación en modo avión, Galaxy S9+, latencia de extremo a extremo, FPS, PSS, temperatura y batería.")
@@ -329,7 +332,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         "preparacion comercial 20%. Validar en dispositivos reales.")
     head("5 | PRUEBA SIGUIENTE EN GALAXY S9+")
     for line in [
-        "Instalar AURORA 4.49 BETA ARM64. Si Android rechaza la actualización por firma, exportar ajustes antes de desinstalar la beta anterior; no tocar la estable.",
+        "Instalar AURORA 4.50 BETA ARM64. Si Android rechaza la actualización por firma, exportar ajustes antes de desinstalar la beta anterior; no tocar la estable.",
         "COMUNICAR > SENTIR LA MUSICA: autorizar microfono; "
         "probar música con graves cercanos y vibración.",
         "MUSICA: elegir SUAVE, MEDIO y FUERTE; verificar "
@@ -476,13 +479,13 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         canvas.line(18*mm,14*mm,w-18*mm,14*mm)
         canvas.setFont("Helvetica",7)
         canvas.setFillColor(grey)
-        canvas.drawString(18*mm,10*mm,"AURORA - 4.49 BETA - Proyecto Cero")
+        canvas.drawString(18*mm,10*mm,"AURORA - 4.50 BETA - Proyecto Cero")
         canvas.drawRightString(w-18*mm,10*mm,"Página "+str(pdf.page))
         canvas.restoreState()
     doc=SimpleDocTemplate(
         str(path),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=17*mm,bottomMargin=20*mm,
-        title="AURORA MASTER 4.49 - Estado, compilado y planificación")
+        title="AURORA MASTER 4.50 - Estado, compilado y planificación")
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
 
 def test_evidence() -> str:
@@ -512,7 +515,7 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.49-signs-beta":
+    if not version or version[1] != "4.50-personal-audio-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
@@ -579,11 +582,11 @@ def main():
     evidence = test_evidence()
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "AURORA_4_49_ARM64.zip"
-    apk_name = "AURORA_4_49_ARM64.apk"
+    target = OUT / "AURORA_4_50_ARM64.zip"
+    apk_name = "AURORA_4_50_ARM64.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
-        pdf = staging / "AURORA_4_49_MASTER.pdf"
+        pdf = staging / "AURORA_4_50_MASTER.pdf"
         create_master(pdf, commit, branch, version[1], built[0], evidence)
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")

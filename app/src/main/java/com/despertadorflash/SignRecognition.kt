@@ -86,21 +86,23 @@ internal class PersonalSignPackage : SignLanguagePackage {
         val windowsWithMovement = candidates.map { it to movement(it) }
         val ranking = eligible.map { (label, variants) ->
             val references = variants.map { it to movement(it) }
-            // Two independent examples must agree. A single close sample is insufficient.
+            // With more than one example, require agreement from two.
             label to windowsWithMovement.minOf { (window, observed) ->
-                references.map { (reference, example) -> distance(window, reference, observed, example) }.sorted()[1]
+                references.map { (reference, example) -> distance(window, reference, observed, example) }
+                    .sorted()[minOf(1, references.lastIndex)]
             }
         }.sortedBy { it.second }
         val best = ranking.first()
         val runnerUp = ranking.getOrNull(1)?.second
-        val accepted = best.first.takeIf { best.second <= .18f && (runnerUp == null || runnerUp - best.second >= .065f) }
+        val threshold = if (eligible[best.first]?.size == 1) .12f else .18f
+        val accepted = best.first.takeIf { best.second <= threshold && (runnerUp == null || runnerUp - best.second >= .065f) }
         val alternatives = ranking.filter { it.second <= .22f && it.second - best.second <= .09f }
             .take(3).map { it.first }
         return SignPrediction(accepted, alternatives)
     }
 
     companion object {
-        const val samplesRequired = 3
+        const val samplesRequired = 1
         const val maxLabels = 250
         const val maxSamples = 6
         const val steps = 12

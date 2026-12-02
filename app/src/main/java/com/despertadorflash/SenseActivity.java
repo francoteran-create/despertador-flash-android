@@ -603,6 +603,7 @@ public final class SenseActivity extends ComponentActivity {
    case "sensitivity":showStagePanel(action,"Sensibilidad");break;
    case "diagnostic":showStagePanel(action,"Diagnóstico");break;
    case "speaker":toggleExperimentalSpeaker();break;
+   case "personal":stopAll(true);startActivity(new Intent(this,PersonalSoundsActivity.class));break;
    case "lab":stopAll(true);startActivity(new Intent(this,SoundLabActivity.class));break;
   }
  }
@@ -1339,6 +1340,8 @@ public final class SenseActivity extends ComponentActivity {
  }
  private final SoundLiveWindow soundLiveWindow=new SoundLiveWindow();
  private Runnable soundDisplayTick;
+ private SoundLiveWindow.Item personalDisplay;
+ private long personalDisplayAt;
 
  private void updateLiveSoundDisplay(long now){
   if(mode!=MODE_SOUND||!soundRunning)return;
@@ -1347,7 +1350,8 @@ public final class SenseActivity extends ComponentActivity {
    result.setText("RECONECTANDO EL MICRÓFONO…\nNo se están detectando sonidos durante la reconexión");
    return;
   }
-  java.util.List<SoundLiveWindow.Item> recent=soundLiveWindow.snapshot(now,4);
+  java.util.List<SoundLiveWindow.Item> recent=personalDisplay!=null&&now-personalDisplayAt<=1000L
+   ?java.util.Collections.singletonList(personalDisplay):soundLiveWindow.snapshot(now,4);
   if(soundStage!=null)soundStage.detections(recent,stageAccepted,now);
   if(recent.isEmpty()){
    result.setText("Escuchando…\nSin sonidos identificados ahora");
@@ -1408,6 +1412,7 @@ public final class SenseActivity extends ComponentActivity {
   final boolean useSpeaker=experimentalSpeaker;
   soundRouteReport="";
   foregroundSoundGate.reset();
+  personalDisplay=null;
   beginSoundDisplayTick(run);
   state.setText("INICIANDO RECONOCIMIENTO LOCAL");
   result.setText("Preparando modelo YAMNet…");
@@ -1418,6 +1423,7 @@ public final class SenseActivity extends ComponentActivity {
     AudioClassifier localClassifier=null;
     AudioRecord localRecord=null;
     SoundRecordingRoute route=null;
+    final PersonalSoundLive personal=new PersonalSoundLive(this);
     final java.util.concurrent.atomic.AtomicLong lastResult=new java.util.concurrent.atomic.AtomicLong(0L);
     final java.util.concurrent.atomic.AtomicReference<String> classifierError=new java.util.concurrent.atomic.AtomicReference<>();
     final java.util.concurrent.atomic.AtomicBoolean activeClassifier=new java.util.concurrent.atomic.AtomicBoolean(true);
@@ -1432,13 +1438,28 @@ public final class SenseActivity extends ComponentActivity {
        lastResult.set(SystemClock.elapsedRealtime());
        captureStats.classified(SystemClock.elapsedRealtime());
        for(SoundModelOutput.Frame frame:SoundModelOutput.frames(r)){
-       final java.util.Map<String,Float> current=SoundEvidence.fromRawScores(frame.scores,true);
+       final java.util.Map<String,Float> current=SoundEvidence.liveScores(frame.scores);
+       final PersonalSoundHit personalHit=personal.forWindow(frame.timestampMs);
        final long evidenceAt=frame.elapsedTime(SystemClock.elapsedRealtime(),SystemClock.uptimeMillis());
        main.post(()->{
         if(!activeClassifier.get()||!soundRunning||soundSession!=run||mode!=MODE_SOUND)return;
         long now=SystemClock.elapsedRealtime();
         soundLiveWindow.observe(current,now);
         stageAccepted.entrySet().removeIf(e->now-e.getValue()>SoundLiveWindow.LIVE_MS);
+        personalDisplay=null;
+        if(personalHit!=null){
+         LearnedSound hit=personalHit.getSound();
+         personalDisplay=new SoundLiveWindow.Item(hit.getName(),personalHit.getScore(),0);
+         personalDisplayAt=now;
+         stageAccepted.put(hit.getName(),now);
+         if(personal.allowAlert(personalHit,evidenceAt)){
+          RecentSoundEvents.add(this,hit.getName(),personalHit.getScore());
+          showRecentSounds();
+          if(soundFeedback!=null)soundFeedback.onPersonal(hit.getName(),hit.getVibration(),hit.getFlash());
+         }
+         updateLiveSoundDisplay(now);
+         return;
+        }
         int sensitivity=minConfidence<=22?0:minConfidence>=45?2:1;
         int maxConfirmed=0;
         for(java.util.Map.Entry<String,Float> event:current.entrySet()){
@@ -1514,6 +1535,7 @@ public final class SenseActivity extends ComponentActivity {
         });
        }
        captureStats.samplesRead(frames);
+       personal.observe(capture.pcm(),capture.timestamp());
        localClassifier.classifyAsync(capture.block(),capture.timestamp());
        emptyReads=0;
       }else{

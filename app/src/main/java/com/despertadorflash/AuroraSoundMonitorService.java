@@ -133,6 +133,7 @@ public final class AuroraSoundMonitorService extends Service {
   int failures=0;
   while(listening&&sessionId==run){
    AudioRecord localRecord=null;AudioClassifier localClassifier=null;
+   final PersonalSoundLive personal=new PersonalSoundLive(this);
    final java.util.concurrent.atomic.AtomicReference<String> callbackError=new java.util.concurrent.atomic.AtomicReference<>();
    final java.util.concurrent.atomic.AtomicBoolean activeClassifier=new java.util.concurrent.atomic.AtomicBoolean(true);
    long started=SystemClock.elapsedRealtime();
@@ -161,7 +162,12 @@ public final class AuroraSoundMonitorService extends Service {
      }
      for(SoundModelOutput.Frame frame:SoundModelOutput.frames(result)){
       long evidenceAt=frame.elapsedTime(now,SystemClock.uptimeMillis());
-      for(java.util.Map.Entry<String,Float> sound:SoundEvidence.fromRawScores(frame.scores,true).entrySet()){
+      PersonalSoundHit hit=personal.forWindow(frame.timestampMs);
+      if(hit!=null){
+       if(personal.allowAlert(hit,evidenceAt))publishPersonal(hit,run);
+       continue;
+      }
+      for(java.util.Map.Entry<String,Float> sound:SoundEvidence.liveScores(frame.scores).entrySet()){
        if(!activeClassifier.get())return;
        consider(sound.getKey(),Math.round(sound.getValue()*100f),run,evidenceAt);
       }
@@ -181,7 +187,7 @@ public final class AuroraSoundMonitorService extends Service {
    while(listening&&sessionId==run){
     if(callbackError.get()!=null)throw new IllegalStateException("El clasificador interrumpió la escucha");
     int count=capture.read(localRecord);
-    if(count>0){localClassifier.classifyAsync(capture.block(),capture.timestamp());emptyReads=0;}
+    if(count>0){personal.observe(capture.pcm(),capture.timestamp());localClassifier.classifyAsync(capture.block(),capture.timestamp());emptyReads=0;}
     else {SystemClock.sleep(120);if(++emptyReads>=12)throw new IllegalStateException("Micrófono sin muestras");}
     long now=SystemClock.elapsedRealtime();
     long lastInference=lastClassifierCallbackElapsed>0L?lastClassifierCallbackElapsed:monitoringStarted;
@@ -245,6 +251,34 @@ public final class AuroraSoundMonitorService extends Service {
     .setContentText("No se están detectando sonidos. Tocá para revisar.")
     .setPriority(Notification.PRIORITY_HIGH).setCategory(Notification.CATEGORY_ERROR).setAutoCancel(true).setContentIntent(tap);
    try{notifications.notify(5699,b.build());}catch(SecurityException ignored){}
+  });
+ }
+ private void publishPersonal(PersonalSoundHit hit,long run){
+  eventWorker.execute(()->{
+   if(!listening||sessionId!=run)return;
+   LearnedSound profile=hit.getSound();
+   String name=profile.getName();
+   RecentSoundEvents.add(this,name,hit.getScore());
+   android.content.SharedPreferences.Editor event=getSharedPreferences("aurora",0).edit()
+    .putString(KEY_LAST,name+" · Mi sonido");
+   if(gamePresentation)event.putString(KEY_GAME_TEXT,name).putLong(KEY_GAME_LAST,SystemClock.elapsedRealtime());
+   event.apply();
+   if(soundFeedback!=null)soundFeedback.onPersonal(name,profile.getVibration(),profile.getFlash());
+   if(gamePresentation)return;
+   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
+   NotificationManager nm=getSystemService(NotificationManager.class);
+   if(nm==null)return;
+   final String channel="aurora_personal_sounds";
+   if(Build.VERSION.SDK_INT>=26){
+    android.app.NotificationChannel personalChannel=new android.app.NotificationChannel(channel,"Mis sonidos",NotificationManager.IMPORTANCE_LOW);
+    nm.createNotificationChannel(personalChannel);
+   }
+   Intent open=new Intent(this,SenseActivity.class).putExtra(SenseActivity.EXTRA_MODE,SenseActivity.MODE_SOUND);
+   PendingIntent tap=PendingIntent.getActivity(this,5600,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+   Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,channel):new Notification.Builder(this);
+   b.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("AURORA · Mi sonido")
+    .setContentText(name).setContentIntent(tap).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE);
+   try{nm.notify("aurora_personal_sound",5688,b.build());}catch(SecurityException ignored){}
   });
  }
  private synchronized void consider(String found,int percent,long run,long evidenceAt){

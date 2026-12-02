@@ -40,6 +40,7 @@
  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
  android:windowSoftInputMode="adjustResize"/>
 <activity android:name=".SoundLabActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+<activity android:name=".PersonalSoundsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
 <activity android:name=".AuroraMusicActivity" android:exported="false"/>
 <activity android:name=".NeonGamesActivity" android:exported="false"/>
 <activity android:name=".AuroraSosActivity" android:exported="false"/>

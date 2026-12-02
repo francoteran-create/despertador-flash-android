@@ -39,15 +39,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 internal class SoundLabActivity : ComponentActivity() {
     private val labSettings by lazy { getSharedPreferences("aurora", MODE_PRIVATE) }
-    private val privateSounds by lazy { getSharedPreferences("learned_sound_features_v1", MODE_PRIVATE) }
+    private val privateSounds by lazy { PersonalSounds(this) }
     private var listening by mutableStateOf(false)
     private var status by mutableStateOf("Elegí qué querés medir.")
     private var reading by mutableStateOf<SoundLabLevel?>(null)
@@ -410,27 +408,16 @@ internal class SoundLabActivity : ComponentActivity() {
         }
     }
 
-    private fun loadProfiles(): Map<String, List<FloatArray>> = runCatching {
-        val saved = JSONObject(privateSounds.getString("profiles", "{}") ?: "{}")
-        saved.keys().asSequence().take(15).associateWith { name ->
-            val samples = saved.getJSONArray(name)
-            (0 until minOf(samples.length(), PersonalSoundFeatures.maximumSamples)).mapNotNull { index ->
-                val vector = samples.getJSONArray(index)
-                if (vector.length() != PersonalSoundFeatures.dimensions) null
-                else FloatArray(vector.length()) { vector.getDouble(it).toFloat() }
-            }
-        }
-    }.getOrDefault(emptyMap())
+    private fun loadProfiles() = privateSounds.read().associate { it.name to it.samples }
 
     private fun saveProfiles(value: Map<String, List<FloatArray>>) {
-        val json = JSONObject()
-        value.forEach { (name, features) ->
-            json.put(name, JSONArray().also { list ->
-                features.forEach { vector -> list.put(JSONArray().also { row -> vector.forEach { row.put(it.toDouble()) } }) }
-            })
+        privateSounds.update { old ->
+            value.map { (name, samples) ->
+                val previous = old.firstOrNull { it.name == name } ?: old.firstOrNull { it.samples === samples }
+                previous?.copy(name = name, samples = samples) ?: LearnedSound(name, samples)
+            }
         }
-        privateSounds.edit().putString("profiles", json.toString()).apply()
-        profiles = value
+        profiles = loadProfiles()
     }
 
     private fun useSample(request: SampleRequest, features: FloatArray?) {

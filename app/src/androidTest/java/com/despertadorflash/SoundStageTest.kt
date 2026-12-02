@@ -27,6 +27,14 @@ class SoundStageTest {
         compose.runOnIdle { assertEquals(listOf("start", "stop"), actions) }
     }
 
+    @Test fun personalSoundsCanBeOpenedWithoutOverflow() {
+        val actions = mutableListOf<String>()
+        val wave = mutableStateOf(FloatArray(48))
+        compose.setContent { SoundStageScreen(false, "", "", emptyList(), wave, false) { actions += it } }
+        compose.onNodeWithText("Mis sonidos").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf("personal"), actions) }
+    }
+
     @Test fun secondaryMenuRoutesHistorySensitivityAndPreferences() {
         val actions = mutableListOf<String>()
         val wave = mutableStateOf(FloatArray(48))

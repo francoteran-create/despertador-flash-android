@@ -11,11 +11,11 @@ class SignRecognitionTest {
             SignFrame(time, floatArrayOf(wrist, 0f, 1f, .5f), null, null)
         }
 
-    @Test fun temporalMatcherNeedsThreeSamplesAndDistinguishesMotionDirection() {
+    @Test fun temporalMatcherRecognizesOneSampleAndDistinguishesMotionDirection() {
         val pack = PersonalSignPackage()
         assertTrue(pack.teach("A", sample()))
+        assertEquals("A", pack.identify(listOf(sample())))
         assertTrue(pack.teach("A", sample(1200)))
-        assertNull(pack.identify(listOf(sample())))
         assertTrue(pack.teach("A", sample(1350)))
         assertEquals("A", pack.identify(listOf(sample(1520))))
         assertNull(pack.identify(listOf(sample { 2f - 2f * it })))
@@ -97,6 +97,23 @@ class SignRecognitionTest {
         assertTrue(session.labels().isEmpty())
     }
 
+    @Test fun firstManualExamplePersistsAndIsRecognizedAfterReload() {
+        val store = object : SignDictionaryStore {
+            var value = SignDictionary()
+            override fun load() = value
+            override fun save(dictionary: SignDictionary) { value = dictionary }
+        }
+        val session = SignSession(store = store)
+        val run = session.resetSignal()
+        assertTrue(session.teach("Hola", staged = true, manual = true))
+        sample().forEach { session.update(run, it) }
+        assertEquals(SignSampleResult.STAGED, session.finishManualSample())
+        assertTrue(session.savePending("Hola"))
+        val restored = SignSession(store = store)
+        assertEquals(mapOf("Hola" to 1), restored.labels())
+        assertEquals("Hola", restored.packages.first().identify(listOf(sample())))
+    }
+
     @Test fun stagedSamplesCanBeRetakenAndOnlyPersistAfterExplicitSave() {
         val store = object : SignDictionaryStore {
             var value = SignDictionary()
@@ -111,7 +128,7 @@ class SignRecognitionTest {
             assertEquals(listOf(SignSampleResult.STAGED), results)
         }
         capture(0)
-        assertFalse(session.savePending("Hola"))
+        assertTrue(SignSession(store = store).labels().isEmpty())
         assertTrue(session.removePending("Hola", 0))
         assertEquals(0, session.pendingCount("Hola"))
         repeat(3) { capture(2000L * (it + 1)) }

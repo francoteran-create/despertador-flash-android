@@ -442,7 +442,7 @@ class SignTranslatorActivity : ComponentActivity() {
                             label = { Text(stringResource(R.string.sign_teach_meaning)) },
                             textStyle = MaterialTheme.typography.titleLarge, enabled = !takingSample && !libraryBusy, maxLines = 3)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            repeat(PersonalSignPackage.samplesRequired) { index ->
+                            repeat(3) { index ->
                                 val ready = attempts > index
                                 Surface(Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
                                     color = if (ready) Color(0xFF174C3B) else Color(0xFF232233)) {
@@ -460,7 +460,7 @@ class SignTranslatorActivity : ComponentActivity() {
                             Text(stringResource(R.string.sign_repeat_latest))
                         }
                         SignAction(R.string.sign_save_dictionary, Color(0xFF53E6A4),
-                            enabled = buffered > 0 && attempts >= PersonalSignPackage.samplesRequired && !takingSample && !libraryBusy) {
+                            enabled = buffered > 0 && !takingSample && !libraryBusy) {
                             focus.clearFocus()
                             saveTeaching(entry)
                         }

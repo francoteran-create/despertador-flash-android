@@ -55,7 +55,7 @@ class SoundIntelligenceTest {
         val example = requireNotNull(PersonalSoundFeatures.extract(tone(430.0, .40)))
         val alternate = requireNotNull(PersonalSoundFeatures.extract(tone(1600.0, .30)))
         val sample = requireNotNull(PersonalSoundFeatures.extract(tone(430.0, .25)))
-        assertNull(PersonalSoundFeatures.match(sample, mapOf("Timbre" to List(2) { example })))
+        assertEquals("Timbre", PersonalSoundFeatures.match(sample, mapOf("Timbre" to listOf(example))))
         val trained = mapOf("Timbre" to List(3) { example }, "Alarma" to List(3) { alternate })
         assertEquals("Timbre", PersonalSoundFeatures.match(sample, trained))
         assertNull(PersonalSoundFeatures.match(sample, trained + ("Duplicado" to List(3) { example })))

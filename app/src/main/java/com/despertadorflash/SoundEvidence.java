@@ -61,6 +61,15 @@ public final class SoundEvidence {
   return result;
  }
 
+ /** Presentation filter. MediaPipe still supplies every AudioSet class. */
+ static Map<String,Float> liveScores(Map<String,Float> raw){
+  Map<String,Float> scores=fromRawScores(raw,true);
+  if(raw==null)return scores;
+  scores.computeIfPresent("POSIBLE VOZ HUMANA",(name,score)->score>=.55f?score:null);
+  scores.computeIfPresent("POSIBLE CONVERSACIÓN",(name,score)->score>=.55f?score:null);
+  return scores;
+ }
+
  static Map<String,Float> legacyScores(Map<String,Float> raw){
   Map<String,Float> output=new LinkedHashMap<>();
   raw.entrySet().stream().filter(entry->entry.getValue()>=.12f)

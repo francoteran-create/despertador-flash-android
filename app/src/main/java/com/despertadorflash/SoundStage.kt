@@ -162,6 +162,7 @@ internal fun SoundStageScreen(
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         SoundApproximationNotice(Modifier.weight(1f).padding(end = 8.dp))
+                        TextButton(onClick = { action("personal") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Mis sonidos", color = cyan) }
                         NeonOverflow("Opciones de sonidos", secondaries, action)
                     }
                 }

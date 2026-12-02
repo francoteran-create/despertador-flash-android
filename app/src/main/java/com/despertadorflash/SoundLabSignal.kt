@@ -97,7 +97,7 @@ internal object SoundLabWav {
 }
 
 internal object PersonalSoundFeatures {
-    const val minimumSamples = 3
+    const val minimumSamples = 1
     const val maximumSamples = 6
     const val dimensions = 64
 
@@ -120,12 +120,15 @@ internal object PersonalSoundFeatures {
         }
     }
 
-    fun match(sample: FloatArray, candidates: Map<String, List<FloatArray>>): String? {
+    fun match(sample: FloatArray, candidates: Map<String, List<FloatArray>>): String? = rank(sample, candidates)?.first
+
+    fun rank(sample: FloatArray, candidates: Map<String, List<FloatArray>>): Pair<String, Double>? {
         if (!valid(sample)) return null
         val ranks = candidates.mapNotNull { (name, training) ->
             val usable = training.filter(::valid)
             if (usable.size < minimumSamples) return@mapNotNull null
             val scores = usable.map { dot(it, sample) }
+            if (usable.size == 1) return@mapNotNull name to scores[0]
             var agreement = 0.0
             for (first in usable.indices) {
                 for (second in first + 1 until usable.size) {
@@ -137,10 +140,11 @@ internal object PersonalSoundFeatures {
             name to agreement
         }.sortedByDescending { it.second }
         val first = ranks.firstOrNull() ?: return null
-        return first.first.takeIf { first.second >= .88 && first.second - (ranks.getOrNull(1)?.second ?: 0.0) >= .07 }
+        val threshold = if (candidates[first.first]?.count(::valid) == 1) .97 else .88
+        return first.takeIf { first.second >= threshold && first.second - (ranks.getOrNull(1)?.second ?: 0.0) >= .07 }
     }
 
-    private fun valid(features: FloatArray): Boolean =
+    fun valid(features: FloatArray): Boolean =
         features.size == dimensions && features.all { it.isFinite() } &&
             dot(features, features) in .99..1.01
 
