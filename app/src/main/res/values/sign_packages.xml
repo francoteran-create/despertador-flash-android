@@ -8,4 +8,11 @@
     <string name="sign_packages_update">Actualizar</string>
     <string name="sign_packages_installed">%1$s · versión %2$d instalada</string>
     <string name="sign_packages_remove">Quitar paquete</string>
+    <string name="sign_package_chile">LSCh · Chile</string>
+    <string name="sign_package_colombia">LSC · Colombia</string>
+    <string name="sign_package_mexico">LSM · México</string>
+    <string name="sign_package_isolated_sign">Señas aisladas</string>
+    <string name="sign_package_isolated_letter">Letras aisladas</string>
+    <string name="sign_package_fingerspelling">Deletreo continuo</string>
+    <string name="sign_package_translation">Traducción</string>
 </resources>

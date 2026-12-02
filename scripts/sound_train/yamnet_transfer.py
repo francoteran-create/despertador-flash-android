@@ -10,11 +10,12 @@ from pathlib import Path
 from time import perf_counter_ns
 
 LABELS = ("alarm", "doorbell", "door_knock", "car_horn", "dog_bark", "baby_cry")
+EXTENDED_LABELS = LABELS + ("siren", "voice")
 LICENSES = {"CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "AURORA-CONSENT"}
 SPLITS = ("train", "validation", "test")
 
 
-def load_manifest(manifest):
+def load_manifest(manifest, vocabulary=LABELS):
     root = manifest.resolve().parent
     groups = {}
     paths, digests = set(), set()
@@ -30,7 +31,7 @@ def load_manifest(manifest):
             labels = {tag.strip() for tag in row["labels"].split("|") if tag.strip()}
             digest = row["sha256"]
             if (split not in rows or not group or row["license"] not in LICENSES or not row["attribution"].strip()
-                    or not labels.issubset(LABELS) or not path.is_relative_to(root) or path.suffix.lower() != ".wav"
+                    or not labels.issubset(vocabulary) or not path.is_relative_to(root) or path.suffix.lower() != ".wav"
                     or path in paths or digest in digests or not re.fullmatch("[a-f0-9]{64}", digest)):
                 raise ValueError("Entrada inválida en el manifiesto del corpus")
             if groups.setdefault(group, split) != split:
@@ -39,13 +40,13 @@ def load_manifest(manifest):
             digests.add(digest)
             rows[split].append((path, labels, digest))
     for partition in rows.values():
-        for tag in LABELS:
+        for tag in vocabulary:
             if not any(tag in labels for _, labels, _ in partition) or all(tag in labels for _, labels, _ in partition):
                 raise ValueError(f"Cada partición debe tener positivos y negativos para {tag}")
     return rows
 
 
-def extract(model, rows, class_columns=None):
+def extract(model, rows, class_columns=None, vocabulary=LABELS):
     import io
     import math
     import numpy as np
@@ -75,7 +76,7 @@ def extract(model, rows, class_columns=None):
         if vectors.ndim != 2 or vectors.shape[1] != 1024 or not len(vectors) or not np.isfinite(vectors).all():
             raise ValueError("Salida de embeddings YAMNet incompatible")
         features.append(vectors)
-        targets.append([float(tag in labels) for tag in LABELS])
+        targets.append([float(tag in labels) for tag in vocabulary])
     return features, np.asarray(targets, dtype=np.float32), np.asarray(baseline)
 
 
@@ -99,7 +100,19 @@ def calibrate(truth, predictions, beta=1.0):
         return score, value
 
     return [max((step / 20 for step in range(1, 20)), key=lambda value: objective(i, value))
-            for i in range(len(LABELS))]
+            for i in range(truth.shape[1])]
+
+
+def calibrate_with_negative_budget(truth, scores, hard_negative, budget):
+    import numpy as np
+
+    thresholds = []
+    for i, allowance in enumerate(budget):
+        candidates = sorted(set(np.linspace(0, 1, 101)) | {1.01})
+        eligible = (value for value in candidates if (scores[hard_negative, i] >= value).sum() <= allowance)
+        thresholds.append(float(max(eligible, key=lambda value: (
+            confusion(truth[:, i], scores[:, i] >= value)["f1"], value))))
+    return thresholds
 
 
 def train(args):
@@ -107,26 +120,29 @@ def train(args):
     import tensorflow as tf
 
     tf.keras.utils.set_random_seed(445)
-    rows = load_manifest(args.manifest)
+    vocabulary = EXTENDED_LABELS if args.extended else LABELS
+    rows = load_manifest(args.manifest, vocabulary)
     model = tf.saved_model.load(str(args.yamnet))
     class_map = args.yamnet / "assets/yamnet_class_map.csv"
     class_columns = None
     if class_map.is_file():
         ontology_ids = (("/m/07pp_mv", "/m/046dlr"), ("/m/03wwcy",), ("/m/07r4wb8",),
                         ("/m/0912c9",), ("/m/05tny_",), ("/t/dd00002",))
+        if args.extended:
+            ontology_ids += (("/m/03kmc9",), ("/m/09x0r",))
         with class_map.open() as stream:
             indices = {row["mid"]: int(row["index"]) for row in csv.DictReader(stream)}
         class_columns = [[indices[mid] for mid in mids if mid in indices] for mids in ontology_ids]
         if any(not columns for columns in class_columns):
             raise ValueError("El mapa YAMNet no contiene las clases requeridas")
-    clips = {split: extract(model, rows[split], class_columns) for split in SPLITS}
+    clips = {split: extract(model, rows[split], class_columns, vocabulary) for split in SPLITS}
     if args.profile == "smoke":
         # Exercise one epoch while retaining class support in each supplied partition.
         epochs = 1
     else:
         epochs = 24
     head = tf.keras.Sequential([tf.keras.Input((1024,)), tf.keras.layers.Dense(64, activation="relu"),
-                                tf.keras.layers.Dense(len(LABELS), activation="sigmoid")])
+                                tf.keras.layers.Dense(len(vocabulary), activation="sigmoid")])
     head.compile(optimizer="adam", loss="binary_crossentropy")
     train_vectors, train_truth, _ = clips["train"]
     val_vectors, val_truth, val_baseline = clips["validation"]
@@ -181,14 +197,23 @@ def train(args):
     timings = []
     test_scores = score(test_vectors, timings)
     with args.manifest.open(encoding="utf-8-sig") as stream:
-        testing = [row for row in csv.DictReader(stream) if row["split"] == "test"]
+        manifest_rows = list(csv.DictReader(stream))
+    testing = [row for row in manifest_rows if row["split"] == "test"]
+    validation_hard = np.array([row.get("condition") == "hard_negative" for row in manifest_rows
+                                if row["split"] == "validation"])
+    if args.extended:
+        if class_columns is None or not validation_hard.any():
+            raise ValueError("La calibración extendida requiere YAMNet y negativos difíciles de validación")
+        baseline_thresholds = calibrate(val_truth, val_baseline)
+        budget = (val_baseline[validation_hard] >= baseline_thresholds).sum(axis=0)
+        thresholds = calibrate_with_negative_budget(val_truth, val_scores, validation_hard, budget)
     conditions = np.asarray([row.get("condition", "unclassified") for row in testing])
     seconds = np.asarray([float(row.get("seconds") or 0) for row in testing])
 
     def summarize(prediction):
         def metrics(mask):
             actual, detected = test_truth[mask].astype(bool), prediction[mask]
-            return {label: confusion(actual[:, i], detected[:, i]) for i, label in enumerate(LABELS)}
+            return {label: confusion(actual[:, i], detected[:, i]) for i, label in enumerate(vocabulary)}
 
         hard = conditions == "hard_negative"
         negatives_hours = float(seconds[hard].sum()) / 3600
@@ -202,7 +227,7 @@ def train(args):
                 "hard_negative_tag_proposals_per_hour":
                     float(prediction[hard].sum()) / negatives_hours if negatives_hours else None}
 
-    report = {"profile": args.profile, "classes": list(LABELS), "clip_counts": {
+    report = {"profile": args.profile, "classes": list(vocabulary), "clip_counts": {
         split: len(rows[split]) for split in SPLITS},
         "specialized": summarize(test_scores >= thresholds),
         "specialized_precision_operating_point": {
@@ -210,14 +235,15 @@ def train(args):
         "head_invoke_ms": {"median": float(np.median(timings)), "p95": float(np.percentile(timings, 95)),
                            "calls": len(timings), "scope": "host; excludes YAMNet and audio capture"},
         "loss": result.history, "android_validation": "pending", "temporal_annotations": "clip-level",
-        "baseline_scope": "raw YAMNet scores, not Android event gates"}
+        "baseline_scope": "raw YAMNet scores, not Android event gates",
+        "calibration": "negative budget from YAMNet on validation" if args.extended else "F1 on validation"}
     if class_columns is not None:
         baseline_thresholds = calibrate(val_truth, val_baseline)
         report["baseline_thresholds"] = baseline_thresholds
         report["yamnet"] = summarize(test_baseline >= baseline_thresholds)
     descriptor = {"schema": 1, "kind": "yamnet-embedding-head", "profile": args.profile,
-                  "labels": list(LABELS), "thresholds": thresholds, "input": [1, 1024],
-                  "output": [1, len(LABELS)], "dtype": "float32", "weights": "fp16",
+                  "labels": list(vocabulary), "thresholds": thresholds, "input": [1, 1024],
+                  "output": [1, len(vocabulary)], "dtype": "float32", "weights": "fp16",
                   "bytes": len(weights), "sha256": hashlib.sha256(weights).hexdigest(),
                   "extractor": args.yamnet_revision,
                   "corpus_manifest_sha256": hashlib.sha256(args.manifest.read_bytes()).hexdigest()}
@@ -241,6 +267,7 @@ def main():
     parser.add_argument("--yamnet-revision", required=True)
     parser.add_argument("--output", type=Path, default=Path("/kaggle/working"))
     parser.add_argument("--profile", choices=("smoke", "full"), default="smoke")
+    parser.add_argument("--extended", action="store_true")
     train(parser.parse_args())
 
 

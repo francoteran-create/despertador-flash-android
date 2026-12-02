@@ -9,17 +9,31 @@ class SignTranslatorTest {
     @get:Rule val compose = createAndroidComposeRule<SignTranslatorActivity>()
 
     @Test fun opensWithCameraOffAndListsInstalledPackages() {
-        compose.onNodeWithText("Cámara apagada").assertExists()
-        compose.onNodeWithText("Iniciar").assertHasClickAction()
-        compose.onNodeWithText("Usar cámara trasera").performClick()
-        compose.onNodeWithText("Cámara apagada").assertExists()
-        compose.onNodeWithText("Usar cámara frontal").assertHasClickAction()
-        compose.onNodeWithText("Lengua de señas · Modo personal").performClick()
+        compose.onNodeWithText("Cámara apagada").performScrollTo().assertExists()
+        compose.onNodeWithText("INICIAR CÁMARA").assertHasClickAction()
+        compose.onNodeWithText("Usar cámara trasera").performScrollTo().performClick()
+        compose.onNodeWithText("Cámara apagada").performScrollTo().assertExists()
+        compose.onNodeWithText("Usar cámara frontal").performScrollTo().assertHasClickAction()
+        compose.onNodeWithText("Lengua de señas · Modo personal").performScrollTo().performClick()
         compose.onNodeWithText("Modo personal").assertExists()
         compose.onNodeWithText("ASL · Estados Unidos").assertExists()
         compose.onNodeWithText("LSA · Argentina").assertDoesNotExist()
         compose.onNodeWithText("Modo personal").performClick()
         compose.onNodeWithText("Traducción experimental. Puede cometer errores de interpretación.").assertIsDisplayed()
+    }
+
+    @Test fun teachingKeepsRecordingVisibleAndExplainsCameraRequirement() {
+        compose.onNodeWithText("ENSEÑAR UNA SEÑA").performScrollTo().performClick()
+        compose.onNodeWithText("GRABAR SEÑA").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Para grabar, tocá INICIAR CÁMARA y autorizá el permiso.").assertIsDisplayed()
+        compose.onNodeWithText("¿Qué significa esta seña?").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Muestra 1 · pendiente").performScrollTo().assertExists()
+        compose.onNodeWithText("Muestra 2 · pendiente").assertExists()
+        compose.onNodeWithText("Muestra 3 · pendiente").assertExists()
+        compose.onNodeWithText("GUARDAR EN MI DICCIONARIO").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("GRABAR SEÑA").assertIsDisplayed()
+        compose.onNodeWithText("MI DICCIONARIO").performClick()
+        compose.onNodeWithText("GRABAR SEÑA").assertDoesNotExist()
     }
 
     @Test fun sharingAsksForConfirmationAndFullTextKeepsTheWarning() {

@@ -72,8 +72,23 @@ internal fun SignPackagesDialog(close: () -> Unit) {
                 }
                 packages.forEach { entry ->
                     val current = installed[entry.id] ?: 0
-                    Text(stringResource(R.string.sign_packages_entry, entry.name, entry.language,
-                        entry.kind, entry.license, entry.bytes))
+                    val language = when (entry.language.substringBefore('-').lowercase()) {
+                        "aed" -> stringResource(R.string.sign_id_lsa)
+                        "ase" -> stringResource(R.string.sign_id_asl)
+                        "csg" -> stringResource(R.string.sign_package_chile)
+                        "csn" -> stringResource(R.string.sign_package_colombia)
+                        "mfs" -> stringResource(R.string.sign_package_mexico)
+                        "bzs" -> stringResource(R.string.sign_id_libras)
+                        else -> entry.language
+                    }
+                    val task = when (entry.kind) {
+                        "isolated-sign" -> R.string.sign_package_isolated_sign
+                        "isolated-letter" -> R.string.sign_package_isolated_letter
+                        "fingerspelling-ctc" -> R.string.sign_package_fingerspelling
+                        else -> R.string.sign_package_translation
+                    }
+                    Text(stringResource(R.string.sign_packages_entry, entry.name, language,
+                        stringResource(task), entry.license, entry.bytes))
                     if (current < entry.version) {
                         TextButton(enabled = !busy, onClick = { scope.launch { perform { store.install(entry) } } },
                             modifier = Modifier.heightIn(min = 48.dp)) {

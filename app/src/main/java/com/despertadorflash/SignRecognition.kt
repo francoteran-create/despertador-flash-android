@@ -174,7 +174,7 @@ internal class SignReleaseGate {
     }
 }
 
-internal enum class SignSampleResult { SAVED, INSUFFICIENT, STORAGE_FAILURE }
+internal enum class SignSampleResult { SAVED, STAGED, INSUFFICIENT, STORAGE_FAILURE }
 internal enum class SignSamplePhase { PREPARE, RECORD }
 
 internal data class SignObservation(
@@ -204,20 +204,53 @@ internal class SignSession(
     private var gate = SignReleaseGate()
     private var lastAnalysis = Long.MIN_VALUE
     private var sample: Sample? = null
+    private val pending = PersonalSignPackage()
     private var generation = 0L
 
-    private data class Sample(val label: String, var started: Long? = null, val frames: MutableList<SignFrame> = mutableListOf())
+    private data class Sample(val label: String, val staged: Boolean, var started: Long? = null, val frames: MutableList<SignFrame> = mutableListOf())
 
     @Synchronized fun canTeach(label: String) = storageAvailable && label.isNotBlank() && label.length <= SignDictionary.maxText &&
         (label in personal.labels() || personal.labels().size < PersonalSignPackage.maxLabels)
 
-    @Synchronized fun teach(label: String): Boolean {
+    @Synchronized fun teach(label: String, staged: Boolean = false): Boolean {
         val cleaned = label.trim()
         if (sample != null || !canTeach(cleaned)) return false
         rolling.clear()
-        sample = Sample(cleaned)
+        sample = Sample(cleaned, staged)
         return true
     }
+
+    @Synchronized fun pendingCount(label: String) = pending.labels()[label] ?: 0
+
+    @Synchronized fun removePending(label: String, index: Int): Boolean {
+        val snapshot = pending.snapshot()
+        val entries = snapshot[label] ?: return false
+        if (index !in entries.indices) return false
+        val remaining = entries.filterIndexed { i, _ -> i != index }
+        pending.restore(if (remaining.isEmpty()) snapshot - label else snapshot + (label to remaining))
+        return true
+    }
+
+    @Synchronized fun savePending(label: String): Boolean {
+        val staged = pending.snapshot()
+        val added = staged[label] ?: return false
+        if (!canTeach(label)) return false
+        val combined = (dictionary.examples[label].orEmpty() + added).takeLast(PersonalSignPackage.maxSamples)
+        if (combined.size < PersonalSignPackage.samplesRequired ||
+            !commit(dictionary.copy(examples = dictionary.examples + (label to combined)))) return false
+        pending.restore(staged - label)
+        return true
+    }
+
+    @Synchronized fun deleteSample(label: String, index: Int): Boolean {
+        val entries = dictionary.examples[label] ?: return false
+        if (index !in entries.indices) return false
+        val remaining = entries.filterIndexed { i, _ -> i != index }
+        val next = if (remaining.isEmpty()) dictionary.examples - label else dictionary.examples + (label to remaining)
+        return commit(dictionary.copy(examples = next))
+    }
+
+    @Synchronized fun cancelSample() { sample = null }
 
     @Synchronized fun labels() = personal.labels()
 
@@ -263,7 +296,9 @@ internal class SignSession(
 
     @Synchronized fun clearAll(): Boolean {
         resetSignal()
-        return commit(SignDictionary(), allowRepair = true)
+        if (!commit(SignDictionary(), allowRepair = true)) return false
+        pending.restore(emptyMap())
+        return true
     }
 
     private fun commit(value: SignDictionary, allowRepair: Boolean = false): Boolean {
@@ -279,10 +314,16 @@ internal class SignSession(
         if (run != generation) return null
         sample?.let { active ->
             val started = active.started ?: frame.time.also { active.started = it }
-            if (frame.time - started < 650) return SignObservation(frame.hasHands, phase = SignSamplePhase.PREPARE)
+            val preparation = if (active.staged) 0L else 650L
+            if (frame.time - started < preparation) return SignObservation(frame.hasHands, phase = SignSamplePhase.PREPARE)
             active.frames.add(frame)
-            if (frame.time - started < 2000) return SignObservation(frame.hasHands, phase = SignSamplePhase.RECORD)
+            if (frame.time - started < preparation + 1350) return SignObservation(frame.hasHands, phase = SignSamplePhase.RECORD)
             sample = null
+            if (active.staged) {
+                val adequate = pending.teach(active.label, active.frames)
+                return SignObservation(frame.hasHands,
+                    sampleResult = if (adequate) SignSampleResult.STAGED else SignSampleResult.INSUFFICIENT)
+            }
             if (!personal.teach(active.label, active.frames))
                 return SignObservation(frame.hasHands, sampleResult = SignSampleResult.INSUFFICIENT)
             val saved = commit(dictionary.copy(examples = personal.snapshot()))
