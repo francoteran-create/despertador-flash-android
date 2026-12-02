@@ -427,9 +427,14 @@ public class MainActivity extends Activity {
   neonPair(hero,"SOS",4,()->startActivity(new Intent(this,AuroraSosActivity.class)),"REGISTROS",5,()->startActivity(new Intent(this,RecordsActivity.class)));
   Button signs=btn(getString(R.string.sign_open));hero.addView(signs);
   signs.setOnClickListener(v->startActivity(new Intent(this,SignTranslatorActivity.class)));
+  Button assistant=btn(getString(R.string.assistant_title));hero.addView(assistant);
+  assistant.setOnClickListener(v->startActivity(new Intent(this,AuroraAssistantActivity.class)));
   Button games=btn("JUEGOS");hero.addView(games);
   games.setOnClickListener(v->startActivity(new Intent(this,NeonGamesActivity.class)));
   LinearLayout more=AuroraDesign.disclosure(hero,"Más funciones");
+  Button pilot=btn(getString(R.string.avatar_pilot_title));more.addView(pilot);
+  pilot.setOnClickListener(v->startActivity(new Intent(this,AvatarPilotActivity.class)));
+
   neonPair(more,"SENTIR LA MÚSICA",6,()->startActivity(new Intent(this,AuroraMusicActivity.class)),"COMUNICAR",7,()->{communicationPage=true;render();});
   neonPair(more,"AURORA VOZ",8,()->startActivity(new Intent(this,AuroraVoiceActivity.class)),"MOSTRADOR",9,()->startActivity(new Intent(this,AuroraCounterActivity.class)));
  }

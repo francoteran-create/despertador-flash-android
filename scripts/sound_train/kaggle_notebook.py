@@ -8,8 +8,12 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("notebook", type=Path)
 parser.add_argument("--fsd50k", action="store_true", help="Prepare FSD50K directly from Kaggle mounts")
 parser.add_argument("--extended", action="store_true")
+parser.add_argument("--low-volume", action="store_true")
 args = parser.parse_args()
+if args.low_volume and not (args.fsd50k and args.extended):
+    parser.error("--low-volume requiere --fsd50k y --extended")
 extra = ["--extended"] if args.extended else []
+corpus_flags = extra + (["--low-volume"] if args.low_volume else [])
 source = Path(__file__).with_name("yamnet_transfer.py").read_text(encoding="utf-8")
 cell = f"""from pathlib import Path
 import subprocess
@@ -46,7 +50,7 @@ if len(extractors) != 1:
 os.environ.setdefault('TF_NUM_INTEROP_THREADS', '2')
 os.environ.setdefault('TF_NUM_INTRAOP_THREADS', '4')
 subprocess.run([sys.executable, str(work / 'fsd50k_corpus.py'), '--input', str(root),
-                '--output', str(work / 'corpus'), *{extra!r}], check=True)
+                '--output', str(work / 'corpus'), *{corpus_flags!r}], check=True)
 subprocess.run([sys.executable, str(work / 'yamnet_transfer.py'), '--manifest',
                 str(work / 'corpus/manifest.csv'), '--yamnet', str(extractors[0]),
                 '--yamnet-revision', 'google/yamnet/tensorflow2/yamnet/1', '--profile', 'full', *{extra!r}], check=True)

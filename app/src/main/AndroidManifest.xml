@@ -27,6 +27,8 @@
  android:exported="false" android:grantUriPermissions="true">
  <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/aurora_photo_paths"/>
 </provider>
+<activity android:name=".AuroraAssistantActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+<activity android:name=".AvatarPilotActivity" android:exported="false"/>
 <activity android:name=".SignTranslatorActivity" android:exported="false"
  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
  android:windowSoftInputMode="adjustResize"/>
