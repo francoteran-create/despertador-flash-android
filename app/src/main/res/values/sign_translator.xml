@@ -124,7 +124,10 @@
     <string name="sign_reject_no_hands">No se detectaron manos durante la grabación.</string>
     <string name="sign_reject_outside">Mostrá la mano completa, con la muñeca y los dedos dentro del encuadre.</string>
     <string name="sign_reject_interrupted">Se perdió el seguimiento. Repetí el movimiento sin sacar la mano del encuadre.</string>
-    <string name="sign_reject_duration">La mano estuvo visible menos de 0,4 segundos. Sostené o repetí el gesto.</string>
+    <string name="sign_reject_duration">No hubo evidencia suficiente del gesto. Probá con toda la mano dentro del encuadre.</string>
     <string name="sign_reject_frames">La cámara obtuvo muy pocos cuadros. Grabá un poco más o mejorá la luz.</string>
     <string name="sign_reject_camera">La cámara todavía no entregó cuadros. Esperá la imagen y volvé a grabar.</string>
+    <string name="sign_try_saved">PROBAR SEÑA</string>
+    <string name="sign_hypothesis">Posible seña: «%1$s»</string>
+    <string name="sign_confirmed">Seña confirmada: «%1$s»</string>
 </resources>

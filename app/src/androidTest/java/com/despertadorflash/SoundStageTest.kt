@@ -13,7 +13,7 @@ class SoundStageTest {
     @Test fun controlsAreAccessibleAndStartAndStopOneSession() {
         val listening = mutableStateOf(false)
         val actions = mutableListOf<String>()
-        val wave = mutableStateOf(FloatArray(48))
+        val wave = mutableStateOf<MusicSpectrum.Result?>(null)
         compose.setContent {
             SoundStageScreen(listening.value, "", "", emptyList(), wave, false) {
                 actions += it
@@ -29,7 +29,7 @@ class SoundStageTest {
 
     @Test fun personalSoundsCanBeOpenedWithoutOverflow() {
         val actions = mutableListOf<String>()
-        val wave = mutableStateOf(FloatArray(48))
+        val wave = mutableStateOf<MusicSpectrum.Result?>(null)
         compose.setContent { SoundStageScreen(false, "", "", emptyList(), wave, false) { actions += it } }
         compose.onNodeWithText("Mis sonidos").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf("personal"), actions) }
@@ -37,7 +37,7 @@ class SoundStageTest {
 
     @Test fun secondaryMenuRoutesHistorySensitivityAndPreferences() {
         val actions = mutableListOf<String>()
-        val wave = mutableStateOf(FloatArray(48))
+        val wave = mutableStateOf<MusicSpectrum.Result?>(null)
         compose.setContent { SoundStageScreen(false, "", "", emptyList(), wave, false) { actions += it } }
         listOf("Historial de sonidos", "Sensibilidad", "Preferencias", "Laboratorio y enseñar un sonido").forEach { title ->
             compose.onNodeWithContentDescription("Opciones de sonidos").performClick()
@@ -48,15 +48,15 @@ class SoundStageTest {
 
     @Test fun possibleHypothesesDoNotDisplayAsHigherConfidence() {
         val reading = mutableStateOf(SoundStageReading("POSIBLE TIMBRE DE PUERTA", 90, false))
-        val wave = mutableStateOf(FloatArray(48))
+        val wave = mutableStateOf<MusicSpectrum.Result?>(null)
         compose.setContent { SoundStageScreen(true, "Escuchando", "", listOf(reading.value), wave, false) {} }
         compose.onNodeWithText("Detección probable · IA 90/100").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { reading.value = reading.value.copy(accepted = true) }
-        compose.onNodeWithText("Mayor confianza · IA 90/100").assertIsDisplayed()
+        compose.onNodeWithText("Detección confirmada · IA 90/100").assertIsDisplayed()
     }
 
     @Test fun theApproximationWarningRemainsVisibleWithTheMicrophoneOff() {
-        val wave = mutableStateOf(FloatArray(48))
+        val wave = mutableStateOf<MusicSpectrum.Result?>(null)
         compose.setContent { SoundStageScreen(false, "", "", emptyList(), wave, false) {} }
         compose.onNodeWithText("El reconocimiento de sonidos es aproximado y puede cometer errores.",
             substring = true).assertIsDisplayed()
@@ -64,7 +64,7 @@ class SoundStageTest {
 
     @Test fun theSpeakerControlTogglesDuringListeningWithoutTurningOffTheStage() {
         val speaker = mutableStateOf(false)
-        val wave = mutableStateOf(FloatArray(48))
+        val wave = mutableStateOf<MusicSpectrum.Result?>(null)
         compose.setContent {
             SoundStageScreen(true, "Escuchando", "", emptyList(), wave, false, speaker.value) {
                 if (it == "speaker") speaker.value = !speaker.value

@@ -31,4 +31,15 @@ class LiveSoundInferenceTest {
         assertNull(SoundEmbeddingProfiles.match(signal, listOf(spectrum), listOf(profile.copy(embeddingNegative = listOf(signal)))))
         assertNull(SoundEmbeddingProfiles.match(signal, listOf(spectrum), listOf(profile, profile.copy(name = "Otro"))))
     }
+    @Test fun singleProfileIsAvailableAndOnlyAnIsolatedRiseCountsAsTransient() {
+        val signal = FloatArray(1024).apply { this[0] = 1f }
+        val spectrum = FloatArray(64).apply { this[0] = 1f }
+        val timbre = LearnedSound("Mi timbre", listOf(spectrum), embeddingPositive = listOf(signal))
+        assertTrue(timbre.vibration)
+        assertFalse(LearnedSound("Agua", listOf(spectrum)).vibration)
+        assertEquals(timbre.name, SoundEmbeddingProfiles.match(signal, listOf(spectrum), listOf(timbre))?.sound?.name)
+        assertTrue(SoundTransient.present(FloatArray(8000) { if (it in 1600..2239) .2f else .005f }))
+        assertFalse(SoundTransient.present(FloatArray(8000) { .2f }))
+        assertFalse(SoundTransient.present(FloatArray(8000)))
+    }
 }

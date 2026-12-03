@@ -126,4 +126,12 @@ public class SoundEventGateTest {
   gate.reset();
   assertTrue(gate.accept("A",95,1,2_500));
  }
+ @Test public void onsetCanCorroborateADoorbellButDoesNotLabelNoise(){
+  SoundEventGate gate=new SoundEventGate(true);
+  assertFalse(gate.accept("POSIBLE TIMBRE DE PUERTA",39,1,1000,true));
+  assertTrue(gate.accept("POSIBLE TIMBRE DE PUERTA",40,1,1000,true));
+  assertFalse(new SoundEventGate(true).accept("POSIBLE TIMBRE DE PUERTA",40,1,1000,false));
+  assertFalse(new SoundEventGate(true).accept("POSIBLE ALARMA O PITIDO",45,1,1000,true));
+  assertFalse(new SoundEventGate(true).accept("POSIBLES GOLPES EN UNA PUERTA",45,1,1000,true));
+ }
 }

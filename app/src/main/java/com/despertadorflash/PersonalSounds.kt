@@ -7,12 +7,17 @@ import org.json.JSONObject
 internal data class LearnedSound(
     val name: String,
     val samples: List<FloatArray>,
-    val vibration: Boolean = false,
+    val vibration: Boolean = defaultSoundVibration(name),
     val flash: Boolean = false,
     val background: List<FloatArray> = emptyList(),
     val embeddingPositive: List<FloatArray> = emptyList(),
     val embeddingNegative: List<FloatArray> = emptyList()
 )
+
+internal fun defaultSoundVibration(label: String): Boolean {
+    val normalized = label.lowercase()
+    return "timbre" in normalized || ("golp" in normalized && "puerta" in normalized)
+}
 
 internal class PersonalSounds(context: Context) {
     private val prefs = context.getSharedPreferences("learned_sound_features_v1", Context.MODE_PRIVATE)
@@ -33,10 +38,10 @@ internal class PersonalSounds(context: Context) {
             }
             val settings = alerts.optJSONObject(name)
             if (vectors.isEmpty()) null else LearnedSound(name, vectors,
-                settings?.optBoolean("vibration") == true,
+                settings?.optBoolean("vibration", defaultSoundVibration(name)) ?: defaultSoundVibration(name),
                 settings?.optBoolean("flash") == true,
                 readVectors(settings?.optJSONArray("background"), 3, PersonalSoundFeatures.dimensions, PersonalSoundFeatures::valid),
-                readVectors(settings?.optJSONArray("embeddingPositive"), 6, YamnetDualOutput.embeddingDimensions, SoundEmbeddingProfiles::valid),
+                readVectors(settings?.optJSONArray("embeddingPositive"), PersonalSoundFeatures.maximumSamples, YamnetDualOutput.embeddingDimensions, SoundEmbeddingProfiles::valid),
                 readVectors(settings?.optJSONArray("embeddingNegative"), 3, YamnetDualOutput.embeddingDimensions, SoundEmbeddingProfiles::valid))
         }.toList()
         lastSource = source
@@ -53,7 +58,7 @@ internal class PersonalSounds(context: Context) {
             })
             alerts.put(profile.name, JSONObject().put("vibration", profile.vibration).put("flash", profile.flash)
                 .put("background", encodeVectors(profile.background.take(3)))
-                .put("embeddingPositive", encodeVectors(profile.embeddingPositive.takeLast(6)))
+                .put("embeddingPositive", encodeVectors(profile.embeddingPositive.take(PersonalSoundFeatures.maximumSamples)))
                 .put("embeddingNegative", encodeVectors(profile.embeddingNegative.takeLast(3))))
         }
         prefs.edit().putString("profiles", profiles.toString()).putString("alerts", alerts.toString()).apply()
@@ -79,7 +84,7 @@ internal class PersonalSounds(context: Context) {
     }
 }
 
-internal data class PersonalSoundHit(val sound: LearnedSound, val score: Int)
+internal data class PersonalSoundHit(val sound: LearnedSound, val score: Int, val confirmed: Boolean = true)
 
 internal class PersonalSoundLive(context: Context) {
     private val profiles = PersonalSounds(context)
@@ -87,11 +92,14 @@ internal class PersonalSoundLive(context: Context) {
     private val spectra = ArrayDeque<Pair<Long, FloatArray>>()
     private val lastAlert = mutableMapOf<String, Long>()
     private var previous: String? = null
+    private val transients = ArrayDeque<Long>()
     private var previousEmbedding: Pair<Long, String>? = null
 
     @Synchronized fun observe(pcm: FloatArray, timestamp: Long) {
         while (observations.firstOrNull()?.let { timestamp - it.first > 3500 } == true) observations.removeFirst()
         while (spectra.firstOrNull()?.let { timestamp - it.first > 3500 } == true) spectra.removeFirst()
+        while (transients.firstOrNull()?.let { timestamp - it > 3500 } == true) transients.removeFirst()
+        if (SoundTransient.present(pcm)) transients.addLast(timestamp)
         val learned = profiles.read()
         if (learned.isEmpty()) { previous = null; return }
         val match = PersonalSoundFeatures.extract(pcm)?.let { sample ->
@@ -117,12 +125,24 @@ internal class PersonalSoundLive(context: Context) {
         val match = SoundEmbeddingProfiles.match(embedding, inWindow, profiles.read())
         val previousMatch = previousEmbedding
         previousEmbedding = match?.let { timestamp to it.sound.name }
-        if (match != null && previousMatch?.second == match.sound.name &&
-            timestamp - previousMatch.first in 300L..1000L) return match
-        return legacy?.takeIf { it.sound.embeddingPositive.size < 2 }
+        if (match != null && ((match.score >= 90 && hasTransient(timestamp)) ||
+            (previousMatch?.second == match.sound.name && timestamp - previousMatch.first in 300L..1000L))) return match
+        return match?.copy(confirmed = false) ?: legacy?.takeIf { it.sound.embeddingPositive.isEmpty() }
+    }
+
+    @Synchronized fun hasTransient(timestamp: Long): Boolean =
+        timestamp >= 0 && transients.any { it < timestamp + 975 && it + 500 > timestamp }
+
+    @Synchronized fun resetEvidence() {
+        transients.clear()
+        observations.clear()
+        spectra.clear()
+        previous = null
+        previousEmbedding = null
     }
 
     @Synchronized fun allowAlert(hit: PersonalSoundHit, now: Long): Boolean {
+        if (!hit.confirmed) return false
         val name = hit.sound.name
         if ((lastAlert[name] ?: Long.MIN_VALUE / 2) + 3500 > now) return false
         lastAlert[name] = now

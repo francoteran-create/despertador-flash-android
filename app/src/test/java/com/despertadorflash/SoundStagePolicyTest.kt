@@ -4,22 +4,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SoundStagePolicyTest {
-    @Test fun motionSignalIsBoundedAndQuietWithoutInput() {
-        assertArrayEquals(FloatArray(48), soundWave(FloatArray(0)), 0f)
-        assertTrue(soundWave(floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY)).all { it == 0f })
-        val signal = soundWave(FloatArray(2048) { if (it < 1024) -.9f else .8f })
-        assertEquals(-1f, signal.first(), 0f)
-        assertEquals(1f, signal.last(), 0f)
-        assertTrue(signal.all { it in -1f..1f })
+    @Test fun musicCaptureRateAdapterPreservesPhaseAcrossReads() {
+        val adapter = SoundRateAdapter(44100)
+        val output = mutableListOf<Float>()
+        repeat(21) { adapter.offer(ShortArray(2048) { 8192 }) { output.add(it) } }
+        adapter.offer(ShortArray(1092) { 8192 }) { output.add(it) }
+        assertEquals(16000, output.size)
+        assertTrue(output.all { it == .25f })
+        val native = ShortArray(MusicSpectrum.FRAME)
+        assertSame(native, SoundRateAdapter.forDisplay(native))
     }
 
     @Test fun classifierScoreAloneDoesNotEarnHigherConfidence() {
         assertFalse(SoundStageReading("POSIBLE PERRO", 97, false).higherConfidence)
-        assertFalse(SoundStageReading("POSIBLE PERRO", 64, true).higherConfidence)
+        assertTrue(SoundStageReading("POSIBLE PERRO", 64, true).higherConfidence)
         val higher = SoundStageReading("POSIBLE PERRO", 65, true)
         assertTrue(higher.higherConfidence)
         assertEquals("PERRO", higher.title)
-        assertTrue(higher.qualifier.contains("Mayor confianza"))
+        assertTrue(higher.qualifier.contains("Detección confirmada"))
     }
 
     @Test fun distinctSoundFamiliesUseDistinctArtwork() {

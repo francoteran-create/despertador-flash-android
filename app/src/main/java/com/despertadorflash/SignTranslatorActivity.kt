@@ -65,6 +65,8 @@ class SignTranslatorActivity : ComponentActivity() {
     private var recordingJob: Job? = null
     private var pendingCounts by mutableStateOf<Map<String, Int>>(emptyMap())
     private var practiceLabel by mutableStateOf<String?>(null)
+    private var hypothesis by mutableStateOf<String?>(null)
+    private var confirmedSign by mutableStateOf<String?>(null)
     private var confidence by mutableStateOf<Boolean?>(null)
     private val pickAction get() = intent.getBooleanExtra(PICK_ACTION, false)
     private val pickText get() = intent.getBooleanExtra(PICK_TEXT, false)
@@ -174,6 +176,8 @@ class SignTranslatorActivity : ComponentActivity() {
         hands = null
         handCount = 0
         handTracks = emptyList()
+        hypothesis = null
+        confirmedSign = null
         matched = false
         metrics = null
         camera = SignCamera(this, session, generation, ::showObservation) {
@@ -193,6 +197,8 @@ class SignTranslatorActivity : ComponentActivity() {
         hands = null
         handCount = 0
         handTracks = emptyList()
+        hypothesis = null
+        confirmedSign = null
         matched = false
         metrics = null
         takingSample = false
@@ -214,9 +220,13 @@ class SignTranslatorActivity : ComponentActivity() {
         handCount = observation.handCount
         handTracks = tracks
         if (!observation.hands) {
+            hypothesis = null
+            confirmedSign = null
             matched = false
             confidence = null
         } else observation.matched?.let {
+            hypothesis = observation.hypothesis
+            if (confirmedSign != hypothesis) confirmedSign = null
             matched = it
             confidence = it
         }
@@ -226,6 +236,7 @@ class SignTranslatorActivity : ComponentActivity() {
         observation.options?.let { alternatives = if (observation.matched == false) it else emptyList() }
         if (mode != SignMode.RECOGNIZE) return
         observation.token?.let { token ->
+            confirmedSign = token
             corrections = observation.options.orEmpty().filterNot { it == token }
             val target = practiceLabel
             if (target == null) appendSign(token)
@@ -285,7 +296,7 @@ class SignTranslatorActivity : ComponentActivity() {
         if (camera == null || !session.teach(label, staged = true, manual = true)) return
         sampleLabel = label
         takingSample = true
-        feedback = getString(R.string.sign_recording_sample)
+        feedback = getString(if (hands == null) R.string.sign_camera_loading else R.string.sign_recording_sample)
         recordingJob = lifecycleScope.launch {
             delay(8000)
             finishRecording()
@@ -418,6 +429,13 @@ class SignTranslatorActivity : ComponentActivity() {
             mode = next
             uiScope.launch { scroll.scrollTo(0) }
         }
+        fun practice(text: String) {
+            selectMode(SignMode.RECOGNIZE)
+            session.select(SignLanguageId.PERSONAL)
+            selectedLanguage = SignLanguageId.PERSONAL
+            practiceLabel = text
+            if (camera == null) toggleCapture()
+        }
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 13.dp)) {
             NeonHeader(stringResource(R.string.sign_open), ::finish)
             if (!pickAction) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -444,7 +462,7 @@ class SignTranslatorActivity : ComponentActivity() {
                     focus.clearFocus()
                     if (takingSample) finishRecording() else teach(entry)
                 }
-                if (takingSample) Text(stringResource(R.string.sign_recording_sample),
+                if (takingSample) Text(feedback.ifBlank { stringResource(R.string.sign_recording_sample) },
                     color = Color(0xFFFF657D), style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 unavailable?.let { Text(stringResource(it), color = yellow, style = MaterialTheme.typography.bodySmall) }
@@ -483,6 +501,9 @@ class SignTranslatorActivity : ComponentActivity() {
                             enabled = buffered > 0 && !takingSample && !libraryBusy) {
                             focus.clearFocus()
                             saveTeaching(entry)
+                        }
+                        if (entry in labels && buffered == 0 && !takingSample) {
+                            SignAction(R.string.sign_try_saved, cyan, enabled = !libraryBusy) { practice(entry) }
                         }
                         if (feedback.isNotBlank() && !takingSample) Text(feedback,
                             color = if (feedback == stringResource(R.string.sign_dictionary_saved)) Color(0xFF53E6A4) else yellow,
@@ -589,6 +610,13 @@ class SignTranslatorActivity : ComponentActivity() {
                         Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
                     }
                     practiceLabel?.let { Text(stringResource(R.string.sign_practice_target, it), color = cyan) }
+                    if (!teaching) hypothesis?.let { guess ->
+                        val confirmed = confirmedSign == guess
+                        Text(stringResource(if (confirmed) R.string.sign_confirmed else R.string.sign_hypothesis, guess),
+                            color = if (confirmed) cyan else yellow,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
                 }
                 if (!teaching && feedback.isNotBlank()) Text(feedback, color = yellow,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -651,12 +679,7 @@ class SignTranslatorActivity : ComponentActivity() {
                         selectMode(SignMode.TEACH)
                         label = text
                     },
-                    onPractice = { text ->
-                        selectMode(SignMode.RECOGNIZE)
-                        session.select(SignLanguageId.PERSONAL)
-                        selectedLanguage = SignLanguageId.PERSONAL
-                        practiceLabel = text
-                    },
+                    onPractice = ::practice,
                     onManage = { managing = it },
                     onRename = { old, new -> writeLibrary { session.rename(old, new) } },
                     onDelete = { text -> writeLibrary { session.delete(text) } },

@@ -287,12 +287,13 @@ class GuidedSoundActivity : ComponentActivity() {
         profiles.update { old ->
             val existing = old.firstOrNull { it.name.equals(name, ignoreCase = true) }
             if (existing == null && old.size >= PersonalSounds.limit) return@update null
+            val remaining = PersonalSoundFeatures.maximumSamples - (existing?.samples?.size ?: 0)
+            if (remaining <= 0) return@update null
+            val newExamples = examples.take(remaining)
             val learned = (existing ?: LearnedSound(name, emptyList())).copy(
-                samples = (existing?.samples.orEmpty() + examples.map { it.spectrum })
-                    .takeLast(PersonalSoundFeatures.maximumSamples),
+                samples = (existing?.samples.orEmpty() + newExamples.map { it.spectrum }),
                 background = (existing?.background.orEmpty() + negatives.map { it.spectrum }).takeLast(3),
-                embeddingPositive = (existing?.embeddingPositive.orEmpty() + examples.map { it.embedding })
-                    .takeLast(PersonalSoundFeatures.maximumSamples),
+                embeddingPositive = (existing?.embeddingPositive.orEmpty() + newExamples.map { it.embedding }),
                 embeddingNegative = (existing?.embeddingNegative.orEmpty() + negatives.map { it.embedding }).takeLast(3)
             )
             if (existing == null) old + learned else old.map { if (it.name == existing.name) learned else it }

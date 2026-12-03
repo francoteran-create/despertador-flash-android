@@ -22,11 +22,14 @@ public final class SoundEventFeedback {
  private final SoundFeedbackPolicy policy=new SoundFeedbackPolicy();
  private TorchFlasher torch;
  private Runnable endFlash;
+ private java.util.function.LongConsumer vibrationObserver;
  private volatile boolean closed=false;
 
  public SoundEventFeedback(Context context){
   this.context=context.getApplicationContext();
  }
+
+ public void vibrationObserver(java.util.function.LongConsumer observer){vibrationObserver=observer;}
 
  public void onConfirmed(String label,boolean vibrateInForeground){
   if(closed||label==null||!SoundAlertPreferences.isEnabled(context,label))return;
@@ -53,6 +56,7 @@ public final class SoundEventFeedback {
       if(Build.VERSION.SDK_INT>=26)vibrator.vibrate(
        VibrationEffect.createWaveform(pattern,-1));
       else vibrator.vibrate(pattern,-1);
+      if(vibrationObserver!=null)vibrationObserver.accept(SystemClock.elapsedRealtime());
      }catch(SecurityException ignored){}
     }
    }

@@ -9,12 +9,17 @@ public final class MusicSpectrumView extends View {
  private final Path line=new Path(),fill=new Path();
  private final float[] current=new float[MusicSpectrum.BANDS];
  private boolean beat;
+ private Runnable afterDraw;
  public MusicSpectrumView(Context c){super(c);setContentDescription("Espectro de frecuencias: graves a la izquierda, agudos a la derecha");}
  public void show(MusicSpectrum.Result data){
   for(int i=0;i<current.length;i++)current[i]=Math.max(data.spectrum[i],current[i]*.68f);
   beat=data.beat;invalidate();
  }
- public void reset(){java.util.Arrays.fill(current,0);beat=false;invalidate();}
+ public void show(MusicSpectrum.Result data,Runnable painted){
+  afterDraw=painted;
+  show(data);
+ }
+ public void reset(){java.util.Arrays.fill(current,0);beat=false;afterDraw=null;invalidate();}
  @Override protected void onDraw(Canvas canvas){
   super.onDraw(canvas);
   float w=getWidth(),h=getHeight(),pad=12*getResources().getDisplayMetrics().density;
@@ -40,5 +45,8 @@ public final class MusicSpectrumView extends View {
   paint.setTextSize(pad*.85f);canvas.drawText("GRAVES",pad,h-pad*.5f,paint);
   String mid="MEDIOS",hi="AGUDOS";canvas.drawText(mid,(w-paint.measureText(mid))/2,h-pad*.5f,paint);
   canvas.drawText(hi,w-pad-paint.measureText(hi),h-pad*.5f,paint);
+  Runnable painted=afterDraw;
+  afterDraw=null;
+  if(painted!=null)painted.run();
  }
 }
