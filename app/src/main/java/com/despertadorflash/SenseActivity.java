@@ -20,10 +20,6 @@ import android.speech.SpeechRecognizer;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
-import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier;
-import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier.AudioClassifierOptions;
-import com.google.mediapipe.tasks.audio.core.RunningMode;
-import com.google.mediapipe.tasks.core.BaseOptions;
 import java.util.ArrayList;
 import java.io.File;
 import java.io.IOException;
@@ -107,7 +103,6 @@ public final class SenseActivity extends ComponentActivity {
  private volatile AudioRecord audioRecord;
  private boolean experimentalSpeaker;
  private volatile String soundRouteReport="";
- private AudioClassifier classifier;
  private int mode=MODE_NONE, requestedMode=MODE_NONE, screenMode=MODE_SPEECH;
  private LinearLayout root;
  private ScrollView pageScroll;
@@ -1420,7 +1415,7 @@ public final class SenseActivity extends ComponentActivity {
   work.execute(()->{
    int consecutiveFailures=0;
    while(soundRunning&&soundSession==run&&mode==MODE_SOUND){
-    AudioClassifier localClassifier=null;
+    LiveSoundInference localClassifier=null;
     AudioRecord localRecord=null;
     SoundRecordingRoute route=null;
     final PersonalSoundLive personal=new PersonalSoundLive(this);
@@ -1430,16 +1425,13 @@ public final class SenseActivity extends ComponentActivity {
     long started=SystemClock.elapsedRealtime();
     long recoveryDelay=0L;
     try{
-     BaseOptions base=BaseOptions.builder().setModelAssetPath("yamnet.tflite").build();
-     AudioClassifierOptions settings=SoundModelOutput.allScores(AudioClassifierOptions.builder().setBaseOptions(base))
-      .setRunningMode(RunningMode.AUDIO_STREAM)
-      .setResultListener(r->{
-       if(!activeClassifier.get()||!soundRunning||soundSession!=run||r==null)return;
-       lastResult.set(SystemClock.elapsedRealtime());
-       captureStats.classified(SystemClock.elapsedRealtime());
-       for(SoundModelOutput.Frame frame:SoundModelOutput.frames(r)){
+     localClassifier=new LiveSoundInference(this,(frame,inferenceMs)->{
+       if(!activeClassifier.get()||!soundRunning||soundSession!=run)return;
+       long callbackAt=SystemClock.elapsedRealtime();
+       lastResult.set(callbackAt);
+       captureStats.classified(callbackAt,inferenceMs);
        final java.util.Map<String,Float> current=SoundEvidence.liveScores(frame.scores);
-       final PersonalSoundHit personalHit=personal.forWindow(frame.timestampMs);
+       final PersonalSoundHit personalHit=personal.forWindow(frame.timestampMs,frame.embedding);
        final long evidenceAt=frame.elapsedTime(SystemClock.elapsedRealtime(),SystemClock.uptimeMillis());
        main.post(()->{
         if(!activeClassifier.get()||!soundRunning||soundSession!=run||mode!=MODE_SOUND)return;
@@ -1457,8 +1449,6 @@ public final class SenseActivity extends ComponentActivity {
           showRecentSounds();
           if(soundFeedback!=null)soundFeedback.onPersonal(hit.getName(),hit.getVibration(),hit.getFlash());
          }
-         updateLiveSoundDisplay(now);
-         return;
         }
         int sensitivity=minConfidence<=22?0:minConfidence>=45?2:1;
         int maxConfirmed=0;
@@ -1476,13 +1466,10 @@ public final class SenseActivity extends ComponentActivity {
          visual.setDetected(true);
         }
        });
-       }
-      })
-      .setErrorListener(error->{
-       if(activeClassifier.get())classifierError.compareAndSet(null,error==null?"Error del clasificador":error.getMessage());
-      }).build();
-     localClassifier=AudioClassifier.createFromOptions(this,settings);
-     classifier=localClassifier;
+      },error->{
+       if(activeClassifier.get())classifierError.compareAndSet(null,
+        error==null||error.getMessage()==null?"Error del clasificador":error.getMessage());
+      });
      if(!soundRunning||soundSession!=run)return;
      route=SoundRecordingRoute.open(this,useSpeaker?SoundRecordingRoute.Source.VOICE_COMMUNICATION:
       SoundRecordingRoute.Source.VOICE_RECOGNITION,useSpeaker,null,SoundRecordingRoute.Effect.DEFAULT,
@@ -1536,7 +1523,7 @@ public final class SenseActivity extends ComponentActivity {
        }
        captureStats.samplesRead(frames);
        personal.observe(capture.pcm(),capture.timestamp());
-       localClassifier.classifyAsync(capture.block(),capture.timestamp());
+       localClassifier.offer(capture);
        emptyReads=0;
       }else{
        if(++emptyReads>=12)throw new IllegalStateException("Micrófono sin muestras");
@@ -1592,7 +1579,6 @@ public final class SenseActivity extends ComponentActivity {
      if(route!=null)route.close();
      if(localClassifier!=null){try{localClassifier.close();}catch(Exception ignored){}}
      if(audioRecord==localRecord)audioRecord=null;
-     if(classifier==localClassifier)classifier=null;
     }
     // The old AudioRecord must be released BEFORE waiting to reconnect.
     long retryAt=SystemClock.elapsedRealtime()+recoveryDelay;

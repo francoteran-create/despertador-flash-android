@@ -58,7 +58,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
         paragraph("AURORA | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.51 · Entrenador auditivo inteligente",small),
+        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.52 · Consolidación funcional",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -70,7 +70,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         ("Paquete independiente","com.despertadorflash.beta427"),
         ("Repositorio",REPO),
         ("Rama de trabajo",branch),
-        ("Rama de base",BASE_BRANCH),
+        ("Base de esta beta","7905856 · AURORA 4.51"),
         ("Rama auditada de 4.33",AUDITED_BRANCH),
         ("Commit exacto",commit),
         ("Instalador","Solo ARM64 / 64 bits - Galaxy S9+"),
@@ -91,13 +91,18 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     story.append(table)
     current_bytes = apk.stat().st_size
     reduction = (1 - current_bytes / BASE_APK_BYTES) * 100
-    delta = current_bytes - 114_216_213
-    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de la APK 4.43 publicada: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
+    delta = current_bytes - 118_947_446
+    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de la APK ARM64 local 4.51: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
     add("Derivados WebP de 720 × 900, calidad 94 con conversión Sharp YUV. Los 32 originales de 1080 × 1350 quedan en el commit base db8ed5d. Comparación digital a 432 × 540 sobre el contenido: PSNR mínimo 34,27 dB y mediana 36,17 dB.")
     add("R8 y resource shrinking se evaluaron por composición. DEX, tabla y recursos sumaban cerca de 13,5 MB antes del piloto, mientras que las bibliotecas nativas ocupaban 69,6 MB. La entrega conserva el empaquetado probado de los motores. Se requiere validación Android de JNI, traducción, OCR y audio antes de activar shrinking.")
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
     add("Pendiente ejecutar las pruebas instrumentadas y validar el perfil, TalkBack y el hardware en Samsung Galaxy S9+ con Android 10.")
+    consolidated = (ROOT / "docs/master-consolidacion-4.52.md").read_text(encoding="utf-8")
+    consolidated_heading, *consolidated_paragraphs = consolidated.strip().split("\n\n")
+    head(consolidated_heading.removeprefix("# "))
+    for evidence_paragraph in consolidated_paragraphs:
+        add(evidence_paragraph)
     guided = (ROOT / "docs/master-entrenador-4.51.md").read_text(encoding="utf-8")
     guided_heading, *guided_paragraphs = guided.strip().split("\n\n")
     head(guided_heading.removeprefix("# "))
@@ -337,7 +342,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         "preparacion comercial 20%. Validar en dispositivos reales.")
     head("5 | PRUEBA SIGUIENTE EN GALAXY S9+")
     for line in [
-        "Instalar AURORA 4.51 BETA ARM64. Si Android rechaza la actualización por firma, exportar ajustes antes de desinstalar la beta anterior; no tocar la estable.",
+        "Instalar AURORA 4.52 BETA ARM64. Si Android rechaza la actualización por firma, exportar ajustes antes de desinstalar la beta anterior; no tocar la estable.",
         "COMUNICAR > SENTIR LA MUSICA: autorizar microfono; "
         "probar música con graves cercanos y vibración.",
         "MUSICA: elegir SUAVE, MEDIO y FUERTE; verificar "
@@ -484,13 +489,13 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         canvas.line(18*mm,14*mm,w-18*mm,14*mm)
         canvas.setFont("Helvetica",7)
         canvas.setFillColor(grey)
-        canvas.drawString(18*mm,10*mm,"AURORA - 4.51 BETA - Proyecto Cero")
+        canvas.drawString(18*mm,10*mm,"AURORA - 4.52 BETA - Proyecto Cero")
         canvas.drawRightString(w-18*mm,10*mm,"Página "+str(pdf.page))
         canvas.restoreState()
     doc=SimpleDocTemplate(
         str(path),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=17*mm,bottomMargin=20*mm,
-        title="AURORA MASTER 4.51 - Estado, compilado y planificación")
+        title="AURORA MASTER 4.52 - Estado, compilado y planificación")
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
 
 def test_evidence() -> str:
@@ -520,7 +525,7 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.51-guided-audio-beta":
+    if not version or version[1] != "4.52-consolidation-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
@@ -533,6 +538,11 @@ def main():
         model_digest = "e2dab61191e2dcd0a15f943d8e3ed1dce13c82dfa597b9dd39f562975a50c3f8"
         if model.compress_type != 0 or hashlib.sha256(apk.read(model)).hexdigest() != model_digest:
             raise RuntimeError("Modelo de señas ausente, comprimido o distinto del artefacto auditado")
+        hand = apk.getinfo("assets/sign/hand_landmarker.task")
+        if hand.compress_type != 0 or hashlib.sha256(apk.read(hand)).hexdigest() != "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1":
+            raise RuntimeError("Hand Landmarker ausente, comprimido o distinto del modelo auditado")
+        if hashlib.sha256(apk.read("assets/yamnet.tflite")).hexdigest() != "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf":
+            raise RuntimeError("YAMNet no coincide con el modelo original de 521 categorías")
         if any(b"Lcom/google/mediapipe/tasks/core/logging/RemoteLoggingClient;" in dex for dex in dex_files):
             raise RuntimeError("La APK incluye el cliente remoto de MediaPipe")
         apk.getinfo("assets/sign/APACHE-2.0.txt")
@@ -587,11 +597,11 @@ def main():
     evidence = test_evidence()
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "AURORA_4_51_ARM64.zip"
-    apk_name = "AURORA_4_51_ARM64.apk"
+    target = OUT / "AURORA_4_52_ARM64.zip"
+    apk_name = "AURORA_4_52_ARM64.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
-        pdf = staging / "AURORA_4_51_MASTER.pdf"
+        pdf = staging / "AURORA_4_52_MASTER.pdf"
         create_master(pdf, commit, branch, version[1], built[0], evidence)
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")

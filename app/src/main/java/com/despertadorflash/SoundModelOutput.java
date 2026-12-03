@@ -25,7 +25,11 @@ final class SoundModelOutput {
  static final class Frame {
   final long timestampMs;
   final Map<String,Float> scores;
-  Frame(long timestampMs,Map<String,Float> scores){this.timestampMs=timestampMs;this.scores=scores;}
+  final float[] embedding;
+  Frame(long timestampMs,Map<String,Float> scores){this(timestampMs,scores,null);}
+  Frame(long timestampMs,Map<String,Float> scores,float[] embedding){
+   this.timestampMs=timestampMs;this.scores=scores;this.embedding=embedding;
+  }
   long elapsedTime(long elapsedNow,long uptimeNow){
    return timestampMs<0?elapsedNow:Math.max(0L,Math.min(elapsedNow,timestampMs+elapsedNow-uptimeNow));
   }

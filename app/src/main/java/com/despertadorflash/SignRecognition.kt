@@ -9,7 +9,8 @@ internal enum class SignLanguageId(val code: String) {
 
 internal data class SignFrame(
     val time: Long, val left: FloatArray?, val right: FloatArray?, val expression: FloatArray?,
-    val aslWide: FloatArray? = null
+    val aslWide: FloatArray? = null,
+    val detectedHands: Int = (if (left == null) 0 else 1) + (if (right == null) 0 else 1)
 ) {
     val hasHands get() = left != null || right != null || aslWide != null
 }
@@ -31,9 +32,11 @@ internal class CombinedSignPackage(
 
     override fun identify(windows: List<List<SignFrame>>) = predict(windows).accepted
 
-    override fun predict(windows: List<List<SignFrame>>): SignPrediction {
-        val learned = personal.predict(windows).accepted
-        val standard = general.predict(windows).accepted
+    override fun predict(windows: List<List<SignFrame>>) = predict(windows, windows)
+
+    fun predict(personalWindows: List<List<SignFrame>>, generalWindows: List<List<SignFrame>>): SignPrediction {
+        val learned = personal.predict(personalWindows).accepted
+        val standard = general.predict(generalWindows).accepted
         return SignPrediction(when {
             learned == null -> standard
             standard == null || learned.equals(standard, ignoreCase = true) -> learned
@@ -65,13 +68,13 @@ internal class PersonalSignPackage : SignLanguagePackage {
     }
 
     fun teach(label: String, frames: List<SignFrame>): Boolean {
-        if (label.isBlank() || label.length > SignDictionary.maxText || frames.size < 6 || frames.last().time - frames.first().time < 500 ||
-            frames.zipWithNext().any { (first, second) -> second.time - first.time > 450 } ||
-            frames.count { it.hasHands } < frames.size * .75) return false
+        if (label.isBlank() || label.length > SignDictionary.maxText) return false
+        val visible = frames.filter { it.left != null || it.right != null }
+        if (sampleIssue(frames, visible) != null) return false
         if (label !in templates && templates.size >= maxLabels) return false
         val entries = templates.getOrPut(label) { mutableListOf() }
         if (entries.size == maxSamples) entries.removeAt(0)
-        entries.add(resample(frames))
+        entries.add(resample(visible))
         return true
     }
 
@@ -80,12 +83,13 @@ internal class PersonalSignPackage : SignLanguagePackage {
     override fun predict(windows: List<List<SignFrame>>): SignPrediction {
         val eligible = templates.filterValues { it.size >= samplesRequired }
         if (eligible.isEmpty()) return SignPrediction(null)
-        val candidates = windows.filter { it.size >= 6 && it.count(SignFrame::hasHands) >= it.size * .75 }
-            .map(::resample)
+        val candidates = windows.map { frames -> frames.filter { it.left != null || it.right != null } }
+            .filter { sampleIssue(it, it) == null }
+            .map { centered(resample(it)) }
         if (candidates.isEmpty()) return SignPrediction(null)
         val windowsWithMovement = candidates.map { it to movement(it) }
         val ranking = eligible.map { (label, variants) ->
-            val references = variants.map { it to movement(it) }
+            val references = variants.map(::centered).map { it to movement(it) }
             // With more than one example, require agreement from two.
             label to windowsWithMovement.minOf { (window, observed) ->
                 references.map { (reference, example) -> distance(window, reference, observed, example) }
@@ -117,6 +121,29 @@ internal class PersonalSignPackage : SignLanguagePackage {
                     abs(frames[index + 1].time - target) < abs(frames[index].time - target)) index++
                 frames[index]
             }
+        }
+
+        fun sampleIssue(frames: List<SignFrame>, visible: List<SignFrame> =
+            frames.filter { it.left != null || it.right != null }): SignSampleResult? {
+            if (frames.isEmpty()) return SignSampleResult.CAMERA_NOT_READY
+            if (visible.isEmpty()) return if (frames.any { it.detectedHands > 0 }) SignSampleResult.HAND_OUT_OF_FRAME
+                else SignSampleResult.NO_HANDS
+            if (visible.zipWithNext().any { (first, second) -> second.time - first.time !in 1L..450L })
+                return SignSampleResult.INTERRUPTED_TRACKING
+            if (visible.last().time - visible.first().time < 400) return SignSampleResult.TOO_BRIEF
+            if (visible.size < 4) return SignSampleResult.TOO_FEW_FRAMES
+            return null
+        }
+
+        // Compare motion relative to the starting position. Older body-relative
+        // examples remain readable and can still match static hand shapes.
+        private fun centered(frames: List<SignFrame>): List<SignFrame> {
+            val anchor = frames.firstNotNullOfOrNull { it.left ?: it.right } ?: return frames
+            fun shift(hand: FloatArray?) = hand?.clone()?.also {
+                it[0] -= anchor[0]
+                it[1] -= anchor[1]
+            }
+            return frames.map { it.copy(left = shift(it.left), right = shift(it.right)) }
         }
 
         private fun distance(first: List<SignFrame>, second: List<SignFrame>,
@@ -202,12 +229,17 @@ internal class SignReleaseGate {
     }
 }
 
-internal enum class SignSampleResult { SAVED, STAGED, INSUFFICIENT, STORAGE_FAILURE }
+internal enum class SignSampleResult {
+    SAVED, STAGED, CAMERA_NOT_READY, NO_HANDS, HAND_OUT_OF_FRAME, INTERRUPTED_TRACKING, TOO_BRIEF,
+    TOO_FEW_FRAMES, VOCABULARY_FULL, STORAGE_FAILURE
+}
+internal enum class SignTrackingMode { HANDS, BODY, COMBINED }
 internal enum class SignSamplePhase { PREPARE, RECORD }
 
 internal data class SignObservation(
     val hands: Boolean, val token: String? = null, val phase: SignSamplePhase? = null,
-    val sampleResult: SignSampleResult? = null, val matched: Boolean? = null, val options: List<String>? = null
+    val sampleResult: SignSampleResult? = null, val matched: Boolean? = null, val options: List<String>? = null,
+    val handCount: Int = 0
 )
 
 internal class SignSession(
@@ -235,6 +267,7 @@ internal class SignSession(
     }.distinctBy { it.language }
     private var selected = packages.first()
     private val rolling = ArrayDeque<SignFrame>()
+    private val generalRolling = ArrayDeque<SignFrame>()
     private var gate = SignReleaseGate()
     private var lastAnalysis = Long.MIN_VALUE
     private var sample: Sample? = null
@@ -291,10 +324,11 @@ internal class SignSession(
 
     private fun finishSample(active: Sample): SignSampleResult {
         sample = null
+        PersonalSignPackage.sampleIssue(active.frames)?.let { return it }
         if (active.staged) {
-            return if (pending.teach(active.label, active.frames)) SignSampleResult.STAGED else SignSampleResult.INSUFFICIENT
+            return if (pending.teach(active.label, active.frames)) SignSampleResult.STAGED else SignSampleResult.VOCABULARY_FULL
         }
-        if (!personal.teach(active.label, active.frames)) return SignSampleResult.INSUFFICIENT
+        if (!personal.teach(active.label, active.frames)) return SignSampleResult.VOCABULARY_FULL
         val saved = commit(dictionary.copy(examples = personal.snapshot()))
         if (!saved) personal.restore(dictionary.examples)
         return if (saved) SignSampleResult.SAVED else SignSampleResult.STORAGE_FAILURE
@@ -305,6 +339,12 @@ internal class SignSession(
     @Synchronized fun labels() = personal.labels()
     @Synchronized fun needsAslWide() = selected.language == SignLanguageId.ASL250
 
+    @Synchronized fun trackingMode() = when (selected.language) {
+        SignLanguageId.PERSONAL -> SignTrackingMode.HANDS
+        SignLanguageId.COMBINED -> SignTrackingMode.COMBINED
+        else -> SignTrackingMode.BODY
+    }
+
     @Synchronized fun select(language: SignLanguageId) {
         selected = packages.firstOrNull { it.language == language } ?: return
         resetSignal()
@@ -313,6 +353,7 @@ internal class SignSession(
     @Synchronized fun resetSignal(): Long {
         generation++
         rolling.clear()
+        generalRolling.clear()
         sample = null
         gate = SignReleaseGate()
         lastAnalysis = Long.MIN_VALUE
@@ -361,37 +402,51 @@ internal class SignSession(
         return true
     }
 
-    @Synchronized fun update(run: Long, frame: SignFrame): SignObservation? {
+    @Synchronized fun update(run: Long, frame: SignFrame, body: SignFrame? = null): SignObservation? {
         if (run != generation) return null
         sample?.let { active ->
             val started = active.started ?: frame.time.also { active.started = it }
             val preparation = if (active.staged) 0L else 650L
-            if (frame.time - started < preparation) return SignObservation(frame.hasHands, phase = SignSamplePhase.PREPARE)
+            if (frame.time - started < preparation) return SignObservation(frame.hasHands, phase = SignSamplePhase.PREPARE, handCount = frame.detectedHands)
             active.frames.add(frame.copy(aslWide = null))
             if (active.manual || frame.time - started < preparation + 1350) {
-                return SignObservation(frame.hasHands, phase = SignSamplePhase.RECORD)
+                return SignObservation(frame.hasHands, phase = SignSamplePhase.RECORD, handCount = frame.detectedHands)
             }
-            return SignObservation(frame.hasHands, sampleResult = finishSample(active))
+            return SignObservation(frame.hasHands, sampleResult = finishSample(active), handCount = frame.detectedHands)
         }
-        if (rolling.lastOrNull()?.let { frame.time - it.time > 450 } == true) {
-            rolling.clear()
-        }
-        if (frame.hasHands) rolling.addLast(frame) else rolling.clear()
-        while (rolling.firstOrNull()?.let { frame.time - it.time > 1750 } == true) rolling.removeFirst()
-        if (!frame.hasHands) {
+        val combined = selected as? CombinedSignPackage
+        val handMode = trackingMode() != SignTrackingMode.BODY
+        append(rolling, frame, clearOnMissing = !handMode)
+        if (combined != null) append(generalRolling, body ?: SignFrame(frame.time, null, null, null), clearOnMissing = true)
+        val hands = frame.hasHands || body?.hasHands == true
+        if (!hands) {
             gate.hear(null, false, frame.time)
-            return SignObservation(false)
+            return SignObservation(false, handCount = frame.detectedHands)
         }
-        if (lastAnalysis != Long.MIN_VALUE && frame.time - lastAnalysis < 270) return SignObservation(true)
+        if (lastAnalysis != Long.MIN_VALUE && frame.time - lastAnalysis < 270)
+            return SignObservation(true, handCount = frame.detectedHands)
         lastAnalysis = frame.time
-        val windows = listOf(900L, 1300L, 1700L).mapNotNull { duration ->
-            rolling.filter { frame.time - it.time <= duration }.takeIf {
-                it.isNotEmpty() && frame.time - it.first().time >= duration - 250
+        val current = windows(rolling, frame.time, handMode)
+        val prediction = combined?.predict(current, windows(generalRolling, frame.time, false))
+            ?: selected.predict(current)
+        val token = gate.hear(prediction.accepted, true, frame.time)
+        return SignObservation(true, token, matched = prediction.accepted != null,
+            options = prediction.options, handCount = frame.detectedHands)
+    }
+
+    private fun append(track: ArrayDeque<SignFrame>, frame: SignFrame, clearOnMissing: Boolean) {
+        if (track.lastOrNull()?.let { frame.time - it.time > 450 } == true) track.clear()
+        if (frame.hasHands) track.addLast(frame) else if (clearOnMissing) track.clear()
+        while (track.firstOrNull()?.let { frame.time - it.time > 1750 } == true) track.removeFirst()
+    }
+
+    private fun windows(track: ArrayDeque<SignFrame>, now: Long, handMode: Boolean): List<List<SignFrame>> {
+        val durations = if (handMode) listOf(650L, 900L, 1300L, 1700L) else listOf(900L, 1300L, 1700L)
+        return durations.mapNotNull { duration ->
+            track.filter { now - it.time <= duration }.takeIf {
+                it.isNotEmpty() && now - it.first().time >= duration - 250
             }
         }
-        val prediction = selected.predict(windows)
-        val token = gate.hear(prediction.accepted, true, frame.time)
-        return SignObservation(true, token, matched = prediction.accepted != null, options = prediction.options)
     }
 }
 
@@ -424,4 +479,14 @@ internal class SignDraft {
     private fun ownsLast(draft: String) = tokenStart in 0..draft.length && draft.substring(tokenStart) == previousToken
 
     fun edited() { previousToken = null; previousDraft = null; tokenStart = -1 }
+}
+
+/** Keep only the latest analyzed frame and target a slower cadence on slower handsets. */
+internal class SignCameraCadence {
+    private var elapsedMs = 0L
+    val intervalMs get() = (elapsedMs * 5 / 4).coerceIn(65L, 185L)
+
+    fun record(latencyMs: Long) {
+        elapsedMs = (elapsedMs * 3 + latencyMs.coerceIn(0L, 500L)) / 4
+    }
 }
