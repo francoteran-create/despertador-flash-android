@@ -7,3 +7,4 @@ __pycache__/
 app/src/main/assets/yamnet.tflite
 
 app/src/main/assets/sign/holistic_landmarker.task
+app/src/main/assets/sign/hand_landmarker.task

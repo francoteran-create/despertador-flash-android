@@ -35,6 +35,20 @@ class SignRecognitionTest {
         assertNull(pack.identify(listOf(empty)))
     }
 
+    @Test fun personalCaptureTrimsBlankEndsAndRecognizesAStaticHand() {
+        val packageUnderTest = PersonalSignPackage()
+        val hand = sample(motion = { .8f }).map { it.copy(time = it.time + 700) }
+        val blank = SignFrame(0, null, null, null)
+        val recording = listOf(blank) + hand + listOf(blank.copy(time = 2700))
+        assertTrue(packageUnderTest.teach("Quieto", recording))
+        assertEquals(hand.first().time, packageUnderTest.snapshot().getValue("Quieto").first().first().time)
+        assertEquals("Quieto", packageUnderTest.identify(listOf(hand)))
+        assertEquals(SignSampleResult.NO_HANDS, PersonalSignPackage.sampleIssue(listOf(blank)))
+        assertEquals(SignSampleResult.HAND_OUT_OF_FRAME,
+            PersonalSignPackage.sampleIssue(listOf(blank.copy(detectedHands = 1))))
+        assertEquals(SignSampleResult.TOO_BRIEF, PersonalSignPackage.sampleIssue(hand.take(3)))
+    }
+
     @Test fun humanAnchorRequiresAFaceAndExpiresAfterAnOcclusion() {
         val anchor = SignHumanAnchor()
         assertFalse(anchor.accepts(false, 100))
@@ -85,7 +99,7 @@ class SignRecognitionTest {
         val session = SignSession()
         val generation = session.resetSignal()
         assertTrue(session.teach("Hola", staged = true, manual = true))
-        assertEquals(SignSampleResult.INSUFFICIENT, session.finishManualSample())
+        assertEquals(SignSampleResult.CAMERA_NOT_READY, session.finishManualSample())
         assertTrue(session.teach("Hola", staged = true, manual = true))
         sample(2200).forEach { frame ->
             assertNull(session.update(generation, frame)?.sampleResult)

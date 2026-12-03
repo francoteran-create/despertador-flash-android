@@ -4,7 +4,15 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class LearnedSound(val name: String, val samples: List<FloatArray>, val vibration: Boolean = false, val flash: Boolean = false, val background: List<FloatArray> = emptyList())
+internal data class LearnedSound(
+    val name: String,
+    val samples: List<FloatArray>,
+    val vibration: Boolean = false,
+    val flash: Boolean = false,
+    val background: List<FloatArray> = emptyList(),
+    val embeddingPositive: List<FloatArray> = emptyList(),
+    val embeddingNegative: List<FloatArray> = emptyList()
+)
 
 internal class PersonalSounds(context: Context) {
     private val prefs = context.getSharedPreferences("learned_sound_features_v1", Context.MODE_PRIVATE)
@@ -23,10 +31,13 @@ internal class PersonalSounds(context: Context) {
                 if (row.length() != PersonalSoundFeatures.dimensions) null else
                     FloatArray(row.length()) { row.optDouble(it).toFloat() }.takeIf(PersonalSoundFeatures::valid)
             }
+            val settings = alerts.optJSONObject(name)
             if (vectors.isEmpty()) null else LearnedSound(name, vectors,
-                alerts.optJSONObject(name)?.optBoolean("vibration") == true,
-                alerts.optJSONObject(name)?.optBoolean("flash") == true,
-                decodeBackground(alerts.optJSONObject(name)))
+                settings?.optBoolean("vibration") == true,
+                settings?.optBoolean("flash") == true,
+                readVectors(settings?.optJSONArray("background"), 3, PersonalSoundFeatures.dimensions, PersonalSoundFeatures::valid),
+                readVectors(settings?.optJSONArray("embeddingPositive"), 6, YamnetDualOutput.embeddingDimensions, SoundEmbeddingProfiles::valid),
+                readVectors(settings?.optJSONArray("embeddingNegative"), 3, YamnetDualOutput.embeddingDimensions, SoundEmbeddingProfiles::valid))
         }.toList()
         lastSource = source
         cache
@@ -41,20 +52,24 @@ internal class PersonalSounds(context: Context) {
                 profile.samples.forEach { sample -> put(JSONArray().apply { sample.forEach { put(it.toDouble()) } }) }
             })
             alerts.put(profile.name, JSONObject().put("vibration", profile.vibration).put("flash", profile.flash)
-                .put("background", JSONArray().apply {
-                    profile.background.forEach { v -> put(JSONArray().apply { v.forEach { put(it.toDouble()) } }) }
-                }))
+                .put("background", encodeVectors(profile.background.take(3)))
+                .put("embeddingPositive", encodeVectors(profile.embeddingPositive.takeLast(6)))
+                .put("embeddingNegative", encodeVectors(profile.embeddingNegative.takeLast(3))))
         }
         prefs.edit().putString("profiles", profiles.toString()).putString("alerts", alerts.toString()).apply()
         true
     }
 
-    private fun decodeBackground(profile: JSONObject?): List<FloatArray> {
-        val rows = profile?.optJSONArray("background") ?: return emptyList()
-        return (0 until minOf(rows.length(), 3)).mapNotNull { i ->
+    private fun encodeVectors(vectors: List<FloatArray>) = JSONArray().apply {
+        vectors.forEach { v -> put(JSONArray().apply { v.forEach { put(it.toDouble()) } }) }
+    }
+
+    private fun readVectors(rows: JSONArray?, limit: Int, size: Int, valid: (FloatArray) -> Boolean): List<FloatArray> {
+        if (rows == null) return emptyList()
+        return (0 until minOf(rows.length(), limit)).mapNotNull { i ->
             val row = rows.optJSONArray(i) ?: return@mapNotNull null
-            if (row.length() != PersonalSoundFeatures.dimensions) return@mapNotNull null
-            FloatArray(row.length()) { row.optDouble(it).toFloat() }.takeIf(PersonalSoundFeatures::valid)
+            if (row.length() != size) return@mapNotNull null
+            FloatArray(size) { row.optDouble(it).toFloat() }.takeIf(valid)
         }
     }
 
@@ -69,14 +84,18 @@ internal data class PersonalSoundHit(val sound: LearnedSound, val score: Int)
 internal class PersonalSoundLive(context: Context) {
     private val profiles = PersonalSounds(context)
     private val observations = ArrayDeque<Pair<Long, PersonalSoundHit>>()
+    private val spectra = ArrayDeque<Pair<Long, FloatArray>>()
     private val lastAlert = mutableMapOf<String, Long>()
     private var previous: String? = null
+    private var previousEmbedding: Pair<Long, String>? = null
 
     @Synchronized fun observe(pcm: FloatArray, timestamp: Long) {
         while (observations.firstOrNull()?.let { timestamp - it.first > 3500 } == true) observations.removeFirst()
+        while (spectra.firstOrNull()?.let { timestamp - it.first > 3500 } == true) spectra.removeFirst()
         val learned = profiles.read()
         if (learned.isEmpty()) { previous = null; return }
         val match = PersonalSoundFeatures.extract(pcm)?.let { sample ->
+            spectra.addLast(timestamp to sample)
             PersonalSoundFeatures.rank(sample, learned.filterNot { GuidedSoundPolicy.isBackground(sample, it.background) }
                 .associate { it.name to it.samples })
         }
@@ -87,9 +106,20 @@ internal class PersonalSoundLive(context: Context) {
         previous = match?.first
     }
 
-    @Synchronized fun forWindow(timestamp: Long): PersonalSoundHit? {
+    @Synchronized fun forWindow(timestamp: Long, embedding: FloatArray?): PersonalSoundHit? {
         if (timestamp < 0) return null
-        return observations.lastOrNull { it.first in timestamp..(timestamp + 975) }?.second
+        val legacy = observations.lastOrNull { it.first in timestamp..(timestamp + 975) }?.second
+        if (embedding == null) {
+            previousEmbedding = null
+            return legacy
+        }
+        val inWindow = spectra.filter { (at, _) -> at < timestamp + 975 && at + 500 > timestamp }.map { it.second }
+        val match = SoundEmbeddingProfiles.match(embedding, inWindow, profiles.read())
+        val previousMatch = previousEmbedding
+        previousEmbedding = match?.let { timestamp to it.sound.name }
+        if (match != null && previousMatch?.second == match.sound.name &&
+            timestamp - previousMatch.first in 300L..1000L) return match
+        return legacy?.takeIf { it.sound.embeddingPositive.size < 2 }
     }
 
     @Synchronized fun allowAlert(hit: PersonalSoundHit, now: Long): Boolean {

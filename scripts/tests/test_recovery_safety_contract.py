@@ -23,7 +23,7 @@ class RecoverySafetyContract(unittest.TestCase):
   self.assertIn("releaseSpeech();",self.sense)
  def test_sound_activity_rejects_old_model_callbacks_before_touching_history(self):
   self.assertIn("activeClassifier.set(false);",self.sense)
-  self.assertIn("if(!activeClassifier.get()||!soundRunning||soundSession!=run||r==null)return;",self.sense)
+  self.assertIn("if(!activeClassifier.get()||!soundRunning||soundSession!=run)return;",self.sense)
   self.assertIn("if(!activeClassifier.get()||!soundRunning||soundSession!=run||mode!=MODE_SOUND)return;",self.sense)
  def test_background_monitor_rejects_old_model_callbacks(self):
   self.assertIn("activeClassifier.set(false);",self.service)

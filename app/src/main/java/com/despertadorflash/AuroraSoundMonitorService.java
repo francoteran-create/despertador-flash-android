@@ -8,10 +8,6 @@ import android.graphics.Color;
 import android.media.AudioRecord;
 import android.os.*;
 import android.util.Log;
-import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier;
-import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier.AudioClassifierOptions;
-import com.google.mediapipe.tasks.audio.core.RunningMode;
-import com.google.mediapipe.tasks.core.BaseOptions;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -32,7 +28,6 @@ public final class AuroraSoundMonitorService extends Service {
  private volatile boolean listening=false;
  private volatile long sessionId=0L;
  private volatile AudioRecord recorder;
- private volatile AudioClassifier classifier;
  public static final String KEY_GAME_TEXT="monitor_game_last_text";
  private final SoundLiveWindow gameSounds=new SoundLiveWindow();
  private final SoundEventGate gate=new SoundEventGate(true);
@@ -132,7 +127,9 @@ public final class AuroraSoundMonitorService extends Service {
   if(!listening||sessionId!=run)return;
   int failures=0;
   while(listening&&sessionId==run){
-   AudioRecord localRecord=null;AudioClassifier localClassifier=null;
+   AudioRecord localRecord=null;
+   LiveSoundInference localClassifier=null;
+   SoundRecordingRoute route=null;
    final PersonalSoundLive personal=new PersonalSoundLive(this);
    final java.util.concurrent.atomic.AtomicReference<String> callbackError=new java.util.concurrent.atomic.AtomicReference<>();
    final java.util.concurrent.atomic.AtomicBoolean activeClassifier=new java.util.concurrent.atomic.AtomicBoolean(true);
@@ -141,10 +138,7 @@ public final class AuroraSoundMonitorService extends Service {
    try{
     lastClassifierCallbackElapsed=0L;
     gate.reset();
-   AudioClassifierOptions options=SoundModelOutput.allScores(AudioClassifierOptions.builder()
-    .setBaseOptions(BaseOptions.builder().setModelAssetPath("yamnet.tflite").build()))
-    .setRunningMode(RunningMode.AUDIO_STREAM)
-    .setResultListener(result->{
+   localClassifier=new LiveSoundInference(this,(frame,inferenceMs)->{
      if(!activeClassifier.get()||!listening||sessionId!=run)return;
      long now=SystemClock.elapsedRealtime();
      boolean firstResult=lastClassifierCallbackElapsed==0L;
@@ -160,24 +154,21 @@ public final class AuroraSoundMonitorService extends Service {
       lastHeartbeatAt=now;
       getSharedPreferences("aurora",0).edit().putLong(KEY_HEARTBEAT,System.currentTimeMillis()).apply();
      }
-     for(SoundModelOutput.Frame frame:SoundModelOutput.frames(result)){
       long evidenceAt=frame.elapsedTime(now,SystemClock.uptimeMillis());
-      PersonalSoundHit hit=personal.forWindow(frame.timestampMs);
-      if(hit!=null){
-       if(personal.allowAlert(hit,evidenceAt))publishPersonal(hit,run);
-       continue;
-      }
+      PersonalSoundHit hit=personal.forWindow(frame.timestampMs,frame.embedding);
+      if(hit!=null&&personal.allowAlert(hit,evidenceAt))publishPersonal(hit,run);
       for(java.util.Map.Entry<String,Float> sound:SoundEvidence.liveScores(frame.scores).entrySet()){
        if(!activeClassifier.get())return;
        consider(sound.getKey(),Math.round(sound.getValue()*100f),run,evidenceAt);
       }
-     }
-    }).setErrorListener(err->{
+    },err->{
      if(activeClassifier.get())callbackError.compareAndSet(null,
       err==null?"Fallo del clasificador":err.getMessage());
-    }).build();
-   localClassifier=AudioClassifier.createFromOptions(this,options);classifier=localClassifier;
-   localRecord=localClassifier.createAudioRecord(1,SoundAudioCapturePolicy.SAMPLE_RATE_HZ,16000);recorder=localRecord;
+    });
+   route=SoundRecordingRoute.open(this,SoundRecordingRoute.Source.MIC,false,null,
+    SoundRecordingRoute.Effect.DEFAULT,SoundRecordingRoute.Effect.DEFAULT);
+   localRecord=route.recorder();
+   recorder=localRecord;
    SoundPcmCapture capture=new SoundPcmCapture(localRecord);
    if(!listening||sessionId!=run)return;
    localRecord.startRecording();
@@ -187,7 +178,7 @@ public final class AuroraSoundMonitorService extends Service {
    while(listening&&sessionId==run){
     if(callbackError.get()!=null)throw new IllegalStateException("El clasificador interrumpió la escucha");
     int count=capture.read(localRecord);
-    if(count>0){personal.observe(capture.pcm(),capture.timestamp());localClassifier.classifyAsync(capture.block(),capture.timestamp());emptyReads=0;}
+    if(count>0){personal.observe(capture.pcm(),capture.timestamp());localClassifier.offer(capture);emptyReads=0;}
     else {SystemClock.sleep(120);if(++emptyReads>=12)throw new IllegalStateException("Micrófono sin muestras");}
     long now=SystemClock.elapsedRealtime();
     long lastInference=lastClassifierCallbackElapsed>0L?lastClassifierCallbackElapsed:monitoringStarted;
@@ -226,10 +217,9 @@ public final class AuroraSoundMonitorService extends Service {
    }
    finally{
    activeClassifier.set(false);
-   if(localRecord!=null){try{localRecord.stop();}catch(Exception ignored){}localRecord.release();}
-   if(localClassifier!=null)localClassifier.close();
+   if(route!=null)route.close();
+   if(localClassifier!=null){try{localClassifier.close();}catch(Exception ignored){}}
    if(recorder==localRecord)recorder=null;
-   if(classifier==localClassifier)classifier=null;
    }
    if(retryDelay>0L)SystemClock.sleep(retryDelay);
   }

@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,12 +32,23 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 class GuidedSoundActivity : ComponentActivity() {
-    private val exercises = linkedMapOf(
-        "Golpes en la puerta" to "GOLPEÁ AHORA",
-        "Mi timbre" to "HACÉ SONAR EL TIMBRE",
-        "Mi teléfono" to "HACÉ SONAR EL TELÉFONO",
-        "Mi sonido" to "HACÉ EL SONIDO AHORA"
+    companion object {
+        const val EXTRA_PROFILE = "guided_sound_profile"
+    }
+
+    private data class Draft(
+        val exercise: String,
+        val examples: List<GuidedExample> = emptyList(),
+        val background: List<GuidedExample> = emptyList()
     )
+
+    private data class Attempt(
+        val background: List<GuidedExample>,
+        val captured: GuidedExample? = null,
+        val failure: String = "No se detectó el sonido. Probá acercar el teléfono."
+    )
+
+    private val exercises = GuidedSoundPolicy.exercises
     private val profiles by lazy { PersonalSounds(this) }
     private val drafts by lazy { getSharedPreferences("guided_sound_features_v1", MODE_PRIVATE) }
     private var exercise by mutableStateOf(exercises.keys.first())
@@ -45,10 +57,13 @@ class GuidedSoundActivity : ComponentActivity() {
     private var detail by mutableStateOf("Elegí un sonido. La sesión mide primero el ruido ambiente.")
     private var count by mutableIntStateOf(0)
     private var busy by mutableStateOf(false)
+    private var awaitingPlacement by mutableStateOf(false)
     private var pulse by mutableStateOf(false)
+    private val editingProfile by lazy { intent.getStringExtra(EXTRA_PROFILE)?.takeIf { it.isNotBlank() }?.take(60) }
     private var visualization: MusicSpectrumView? = null
     @Volatile private var going = false
     @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var placement: CompletableDeferred<Boolean>? = null
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) start() else detail = "Autorizá el micrófono para comenzar."
@@ -56,7 +71,11 @@ class GuidedSoundActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        count = load(title).size
+        editingProfile?.let { name ->
+            title = name
+            exercise = load(title).exercise
+        }
+        count = load(title).examples.size
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = cyan, secondary = yellow)) {
                 Surface(Modifier.fillMaxSize(), color = Color.Black) { Screen() }
@@ -68,26 +87,39 @@ class GuidedSoundActivity : ComponentActivity() {
 
     private fun pause() {
         going = false
+        placement?.complete(false)
         runCatching { recorder?.stop() }
     }
 
-    private fun load(name: String): List<GuidedExample> = runCatching {
-        val values = JSONArray(drafts.getString(name, "[]"))
+    private fun load(name: String): Draft {
+        val fallback = name.takeIf(exercises::containsKey) ?: exercises.keys.last()
+        val stored = drafts.getString(name, null) ?: return Draft(fallback)
         fun vector(value: JSONArray, dimension: Int): FloatArray {
             require(value.length() == dimension)
             return FloatArray(dimension) { value.getDouble(it).toFloat() }.also { require(it.all(Float::isFinite)) }
         }
-        (0 until minOf(values.length(), GuidedSoundPolicy.examplesRequired)).map {
-            val entry = values.getJSONObject(it)
+        fun decode(rows: JSONArray, limit: Int) = (0 until minOf(rows.length(), limit)).map {
+            val entry = rows.getJSONObject(it)
             GuidedExample(vector(entry.getJSONArray("spectrum"), 64), vector(entry.getJSONArray("embedding"), 1024))
         }
-    }.getOrDefault(emptyList())
+        return runCatching {
+            if (stored.startsWith("[")) Draft(fallback, decode(JSONArray(stored), GuidedSoundPolicy.examplesRequired))
+            else {
+                val entry = JSONObject(stored)
+                val preset = entry.optString("exercise").takeIf(exercises::containsKey) ?: fallback
+                Draft(preset, decode(entry.getJSONArray("examples"), GuidedSoundPolicy.examplesRequired),
+                    decode(entry.getJSONArray("background"), 3))
+            }
+        }.getOrDefault(Draft(fallback))
+    }
 
-    private fun saveDraft(name: String, examples: List<GuidedExample>) {
+    private fun saveDraft(name: String, draft: Draft) {
         fun array(values: FloatArray) = JSONArray().apply { values.forEach { put(it.toDouble()) } }
-        val value = JSONArray().apply {
-            examples.forEach { put(JSONObject().put("spectrum", array(it.spectrum)).put("embedding", array(it.embedding))) }
+        fun rows(values: List<GuidedExample>) = JSONArray().apply {
+            values.forEach { put(JSONObject().put("spectrum", array(it.spectrum)).put("embedding", array(it.embedding))) }
         }
+        val value = JSONObject().put("exercise", draft.exercise)
+            .put("examples", rows(draft.examples)).put("background", rows(draft.background))
         drafts.edit().putString(name, value.toString()).apply()
     }
 
@@ -102,13 +134,14 @@ class GuidedSoundActivity : ComponentActivity() {
             detail = "Retomá o descartá un borrador antes de empezar otro."
             return
         }
-        val cue = exercises.getValue(exercise)
+        val preset = exercise
         val tactile = pulse
         going = true
         busy = true
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { session(name, cue, tactile) } }
+            val result = withContext(Dispatchers.IO) { runCatching { session(name, preset, tactile) } }
             busy = false
+            awaitingPlacement = false
             visualization?.reset()
             if (result.isFailure && going) {
                 instruction = "SESIÓN INTERRUMPIDA"
@@ -130,86 +163,67 @@ class GuidedSoundActivity : ComponentActivity() {
         }
     }
 
-    private fun session(name: String, cue: String, tactile: Boolean) {
-        val examples = load(name).toMutableList()
+    private suspend fun awaitPlacement(sampleIndex: Int, note: String?): Boolean {
+        if (!going) return false
+        val confirmation = CompletableDeferred<Boolean>()
+        placement = confirmation
+        val (heading, info) = GuidedSoundPolicy.preparation(sampleIndex)
+        runOnUiThread {
+            if (!going) return@runOnUiThread
+            visualization?.reset()
+            instruction = heading
+            detail = listOfNotNull(note, info).joinToString("\n")
+            awaitingPlacement = true
+        }
+        return try {
+            going && confirmation.await()
+        } finally {
+            placement = null
+        }
+    }
+
+    private suspend fun session(name: String, preset: String, tactile: Boolean) {
+        var draft = load(name).copy(exercise = preset)
         val preferences = getSharedPreferences("aurora", MODE_PRIVATE)
         val threshold = preferences.getInt("music_threshold", -42).coerceIn(-65, -15)
         val sensitivity = preferences.getInt("music_sensitivity", 2).coerceIn(0, 2)
+        var note: String? = null
         YamnetDualOutput(this).use { engine ->
             SoundRecordingRoute.open(this, SoundRecordingRoute.Source.VOICE_RECOGNITION, false, null,
                 SoundRecordingRoute.Effect.DEFAULT, SoundRecordingRoute.Effect.DEFAULT).use { route ->
                 val input = route.recorder()
                 recorder = input
                 try {
-                    if (!going) return
-                    input.startRecording()
-                    check(input.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-                    val reader = GuidedAudio(input, threshold, sensitivity)
-                    fun example(block: FloatArray, previous: FloatArray): GuidedExample? {
-                        val spectrum = PersonalSoundFeatures.extract(block) ?: return null
-                        val waveform = FloatArray(15600)
-                        previous.copyInto(waveform, 0, previous.size - 7600)
-                        block.copyInto(waveform, 7600)
-                        return GuidedExample(spectrum, engine.analyze(waveform) ?: return null)
-                    }
-                    update("MIDIENDO RUIDO AMBIENTAL", "No hagas todavía el sonido.")
-                    val background = ArrayList<FloatArray>()
-                    repeat(4) { background.add(reader.block() ?: return) }
-                    val ambientDb = background.map { SoundLabLevel.measure(it).rmsDb }.sorted()[2]
-                    val ambient = example(background[2], background[1])
-                    val negatives = background.mapNotNull(PersonalSoundFeatures::extract).take(3)
                     for (trial in 0 until 12) {
-                        val validating = examples.size >= GuidedSoundPolicy.examplesRequired
-                        val hint = when {
-                            validating -> "Prueba independiente. Hacé otra vez el sonido."
-                            examples.isEmpty() -> "Primera muestra. Colocá el teléfono a 3 o 4 metros."
-                            examples.size == 1 -> "Hacé el sonido un poco más suave."
-                            else -> "Cambiá un poco la distancia o probá con el ruido habitual."
-                        }
-                        var previous = FloatArray(8000)
-                        for (second in 3 downTo 1) {
-                            update(second.toString(), hint)
-                            repeat(2) { previous = reader.block() ?: return }
-                        }
-                        update(cue, hint, tactile)
-                        var failure = "No se detectó un evento. Intentá nuevamente."
-                        var accepted: GuidedExample? = null
-                        for (window in 0 until 8) {
-                            val pcm = reader.block() ?: return
-                            val reason = GuidedSoundPolicy.rejection(SoundLabLevel.measure(pcm), ambientDb)
-                            if (reason == null) {
-                                accepted = example(pcm, previous)
-                                if (accepted != null && !GuidedSoundPolicy.isBackground(accepted.spectrum, negatives)) break
-                                accepted = null
-                                failure = "Se parece al fondo. Esperá a que baje el ruido."
-                            } else failure = reason
-                            previous = pcm
-                        }
+                        val validating = draft.examples.size >= GuidedSoundPolicy.examplesRequired
+                        if (!awaitPlacement(draft.examples.size, note)) return
                         if (!going) return
-                        if (accepted == null) {
-                            update("REPETÍ ESTA MUESTRA", failure)
-                            repeat(3) { reader.block() ?: return }
+                        val result = capture(input, engine, exercises.getValue(preset), tactile, threshold, sensitivity) ?: return
+                        if (!going) return
+                        val candidate = result.captured
+                        if (candidate == null) {
+                            note = result.failure
                             continue
                         }
+                        val negatives = (draft.background + result.background).takeLast(3)
                         if (validating) {
-                            if (!GuidedSoundPolicy.validates(accepted, examples, ambient)) {
-                                update("REPETÍ LA PRUEBA", "No hubo coincidencia clara. Probá con una distancia similar.")
-                                repeat(3) { reader.block() ?: return }
+                            val accepted = GuidedSoundPolicy.validatesAgainstBackground(candidate, draft.examples, negatives)
+                            if (!accepted) {
+                                note = "La prueba todavía no coincide con los ejemplos. Repetí el sonido a una distancia similar."
                                 continue
                             }
-                            val saved = saveProfile(name, examples, negatives)
+                            val saved = saveProfile(name, draft.examples, negatives)
                             if (saved) drafts.edit().remove(name).apply()
                             if (saved) runOnUiThread { count = 0 }
                             update(if (saved) "SONIDO VALIDADO Y GUARDADO" else "SIN ESPACIO PARA GUARDAR",
                                 if (saved) "Ya aparece en Mis sonidos." else "Liberá un perfil y retomá el borrador.")
                             return
                         }
-                        examples.add(accepted)
-                        saveDraft(name, examples)
-                        val size = examples.size
+                        draft = draft.copy(examples = draft.examples + candidate, background = negatives)
+                        saveDraft(name, draft)
+                        val size = draft.examples.size
                         runOnUiThread { count = size }
-                        update("MUESTRA ACEPTADA", "Ejemplos aceptados: $size.")
-                        repeat(3) { reader.block() ?: return }
+                        note = "Muestra aceptada. Ejemplos guardados: $size."
                     }
                     update("EJEMPLOS GUARDADOS", "Podés retomar la sesión más tarde.")
                 } finally { recorder = null }
@@ -217,14 +231,70 @@ class GuidedSoundActivity : ComponentActivity() {
         }
     }
 
-    private fun saveProfile(name: String, examples: List<GuidedExample>, negatives: List<FloatArray>): Boolean =
+    private fun capture(
+        input: AudioRecord, engine: YamnetDualOutput, cue: String, tactile: Boolean, threshold: Int, sensitivity: Int
+    ): Attempt? {
+        input.startRecording()
+        try {
+            check(input.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+            val reader = GuidedAudio(input, threshold, sensitivity)
+            fun example(block: FloatArray, previous: FloatArray): GuidedExample? {
+                val spectrum = PersonalSoundFeatures.extract(block) ?: return null
+                val waveform = FloatArray(15600)
+                previous.copyInto(waveform, 0, previous.size - 7600)
+                block.copyInto(waveform, 7600)
+                return GuidedExample(spectrum, engine.analyze(waveform) ?: return null)
+            }
+            update("MIDIENDO RUIDO AMBIENTAL", "Esperá la indicación antes de hacer el sonido.")
+            val ambient = ArrayList<FloatArray>(4)
+            repeat(4) { ambient.add(reader.block() ?: return null) }
+            val ambientDb = ambient.map { SoundLabLevel.measure(it).rmsDb }.sorted()[2]
+            // Retain spectra and embeddings from valid windows of genuine background.
+            val background = (1..ambient.lastIndex).mapNotNull { example(ambient[it], ambient[it - 1]) }
+            val backgroundSpectra = background.map { it.spectrum }
+            var previous = ambient.last()
+            for (second in 3 downTo 1) {
+                update(second.toString(), "Prepará el sonido. Esperá la indicación.")
+                repeat(2) { previous = reader.block() ?: return null }
+            }
+            update(cue, "Señal de captura activa.", tactile)
+            var failure = Attempt(background).failure
+            var loudest = Double.NEGATIVE_INFINITY
+            repeat(8) {
+                val block = reader.block() ?: return null
+                val level = SoundLabLevel.measure(block)
+                val reason = GuidedSoundPolicy.rejection(level, ambientDb)
+                if (reason == null) {
+                    val candidate = example(block, previous)
+                    if (candidate != null && !GuidedSoundPolicy.isBackground(candidate.spectrum, backgroundSpectra)) {
+                        return Attempt(background, candidate)
+                    }
+                }
+                // Trailing silence must not hide an earlier clipping or noise diagnosis.
+                if (level.rmsDb > loudest) {
+                    failure = reason ?: "Se parece al fondo. Esperá a que baje el ruido y repetí."
+                    loudest = level.rmsDb
+                }
+                previous = block
+            }
+            return Attempt(background, failure = failure)
+        } finally {
+            runCatching { input.stop() }
+        }
+    }
+
+    private fun saveProfile(name: String, examples: List<GuidedExample>, negatives: List<GuidedExample>): Boolean =
         profiles.update { old ->
             val existing = old.firstOrNull { it.name.equals(name, ignoreCase = true) }
             if (existing == null && old.size >= PersonalSounds.limit) return@update null
-            val spectra = (existing?.samples.orEmpty() + examples.map { it.spectrum })
-                .takeLast(PersonalSoundFeatures.maximumSamples)
-            val learned = existing?.copy(samples = spectra, background = negatives) ?:
-                LearnedSound(name, spectra, background = negatives)
+            val learned = (existing ?: LearnedSound(name, emptyList())).copy(
+                samples = (existing?.samples.orEmpty() + examples.map { it.spectrum })
+                    .takeLast(PersonalSoundFeatures.maximumSamples),
+                background = (existing?.background.orEmpty() + negatives.map { it.spectrum }).takeLast(3),
+                embeddingPositive = (existing?.embeddingPositive.orEmpty() + examples.map { it.embedding })
+                    .takeLast(PersonalSoundFeatures.maximumSamples),
+                embeddingNegative = (existing?.embeddingNegative.orEmpty() + negatives.map { it.embedding }).takeLast(3)
+            )
             if (existing == null) old + learned else old.map { if (it.name == existing.name) learned else it }
         }
 
@@ -267,14 +337,15 @@ class GuidedSoundActivity : ComponentActivity() {
 
     private fun choose(item: String) {
         exercise = item
-        title = item
-        count = load(item).size
+        title = editingProfile ?: item
+        count = load(title).examples.size
         instruction = "COLOCÁ EL TELÉFONO A 3 O 4 METROS"
         detail = "La sesión mide primero el ruido ambiente."
     }
 
     @Composable private fun Screen() {
         var resume by remember { mutableStateOf(false) }
+        var chooseExercise by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             NeonHeader("Entrenador auditivo", ::finish)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -284,42 +355,66 @@ class GuidedSoundActivity : ComponentActivity() {
                 Text(detail, style = MaterialTheme.typography.bodyLarge)
                 AndroidView(factory = { MusicSpectrumView(it).also { view -> visualization = view } },
                     modifier = Modifier.fillMaxWidth().height(250.dp))
-                Text("Ejemplos aceptados: $count de 3")
+                Text("Ejemplos aceptados: $count de ${GuidedSoundPolicy.examplesRequired}")
                 if (!busy) {
-                    exercises.keys.forEach { item ->
-                        OutlinedButton(onClick = { choose(item) },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text(if (exercise == item) "Elegido: $item" else item)
-                        }
+                    OutlinedButton(onClick = { chooseExercise = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Ejercicio: $exercise")
                     }
                     TextButton(onClick = {
                         val choices = exercises.keys.toList()
-                        if (exercise == choices.last()) finish()
+                        if (editingProfile != null || exercise == choices.last()) finish()
                         else choose(choices[choices.indexOf(exercise) + 1])
-                    }) { Text("Omitir este sonido") }
-                    OutlinedTextField(title, { title = it.take(60); count = load(title.trim()).size },
-                        label = { Text("Nombre del perfil") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (drafts.all.isNotEmpty()) TextButton(onClick = { resume = true }) { Text("Retomar un borrador") }
-                    if (count > 0) TextButton(onClick = { drafts.edit().remove(title.trim()).apply(); count = 0 }) { Text("Descartar este borrador") }
+                    }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Omitir este sonido") }
+                    OutlinedTextField(title, { title = it.take(60); count = load(title.trim()).examples.size },
+                        label = { Text("Nombre del perfil") }, readOnly = editingProfile != null, singleLine = true,
+                        modifier = Modifier.fillMaxWidth())
+                    if (editingProfile == null && drafts.all.isNotEmpty()) TextButton(onClick = { resume = true },
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Retomar un borrador") }
+                    if (count > 0) TextButton(onClick = { drafts.edit().remove(title.trim()).apply(); count = 0 },
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Descartar este borrador") }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Checkbox(pulse, onCheckedChange = { pulse = it })
                         Text("Vibrar al indicar cuándo hacer el sonido", Modifier.padding(top = 12.dp))
                     }
                 }
             }
-            Button(onClick = { if (busy) pause() else start() }, enabled = busy || title.isNotBlank(),
+            Button(onClick = {
+                val confirmation = placement
+                if (awaitingPlacement && confirmation != null) {
+                    awaitingPlacement = false
+                    confirmation.complete(true)
+                } else if (busy) pause() else start()
+            }, enabled = busy || title.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
-                Text(if (busy) "PAUSAR Y GUARDAR EJEMPLOS" else if (count > 0) "CONTINUAR" else "COMENZAR")
+                Text(when {
+                    awaitingPlacement -> "LISTO · INICIAR MUESTRA"
+                    busy -> "PAUSAR Y GUARDAR EJEMPLOS"
+                    count > 0 -> "CONTINUAR"
+                    else -> "COMENZAR"
+                })
             }
+            if (awaitingPlacement) TextButton(onClick = ::pause,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Pausar y guardar ejemplos") }
             SoundApproximationNotice(Modifier.padding(vertical = 8.dp))
         }
+        if (chooseExercise) AlertDialog(onDismissRequest = { chooseExercise = false }, title = { Text("Elegí un ejercicio") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    exercises.keys.forEach { item ->
+                        TextButton(onClick = { choose(item); chooseExercise = false },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(item) }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { chooseExercise = false }) { Text("Cerrar") } })
         if (resume) AlertDialog(onDismissRequest = { resume = false }, title = { Text("Borradores") }, text = {
             Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
                 drafts.all.keys.sorted().forEach { name ->
                     TextButton(onClick = {
                         title = name
-                        exercise = name.takeIf(exercises::containsKey) ?: exercises.keys.last()
-                        count = load(name).size
+                        val draft = load(name)
+                        exercise = draft.exercise
+                        count = draft.examples.size
                         resume = false
                     }) { Text(name) }
                 }

@@ -9,3 +9,10 @@ This bundle estimates landmarks and facial blendshapes. It is not a sign-languag
 ASL en AURORA 4.44 usa LiteRT Android 1.4.1, Google, Apache License 2.0.
 https://github.com/google-ai-edge/LiteRT
 La atribución y licencia de los pesos ASL propios están en packages/ase/NOTICE.txt.
+
+MediaPipe Hand Landmarker (Google / MediaPipe Authors)
+Model documentation: https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker
+Artifact: hand_landmarker.task, float16 version 1 (unaltered)
+Source: https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+SHA-256: fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1
+This bundle detects hand landmarks for AURORA's local personal dictionary.

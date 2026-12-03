@@ -22,10 +22,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -74,6 +76,8 @@ class SignTranslatorActivity : ComponentActivity() {
     private var frontCamera by mutableStateOf(true)
     private var metrics by mutableStateOf<SignCameraMetrics?>(null)
     private var hands by mutableStateOf<Boolean?>(null)
+    private var handCount by mutableIntStateOf(0)
+    private var handTracks by mutableStateOf(emptyList<FloatArray>())
     private var matched by mutableStateOf(false)
     private var selectedLanguage by mutableStateOf(SignLanguageId.PERSONAL)
     private var takingSample by mutableStateOf(false)
@@ -168,6 +172,8 @@ class SignTranslatorActivity : ComponentActivity() {
         feedback = ""
         cameraError = ""
         hands = null
+        handCount = 0
+        handTracks = emptyList()
         matched = false
         metrics = null
         camera = SignCamera(this, session, generation, ::showObservation) {
@@ -185,6 +191,8 @@ class SignTranslatorActivity : ComponentActivity() {
         previous?.close()
         session.resetSignal()
         hands = null
+        handCount = 0
+        handTracks = emptyList()
         matched = false
         metrics = null
         takingSample = false
@@ -201,8 +209,10 @@ class SignTranslatorActivity : ComponentActivity() {
 
     private var sampleLabel = ""
 
-    private fun showObservation(observation: SignObservation, currentMetrics: SignCameraMetrics?) {
+    private fun showObservation(observation: SignObservation, currentMetrics: SignCameraMetrics?, tracks: List<FloatArray>) {
         hands = observation.hands
+        handCount = observation.handCount
+        handTracks = tracks
         if (!observation.hands) {
             matched = false
             confidence = null
@@ -288,7 +298,17 @@ class SignTranslatorActivity : ComponentActivity() {
         val result = session.finishManualSample()
         takingSample = false
         updatePending(sampleLabel)
-        feedback = getString(if (result == SignSampleResult.STAGED) R.string.sign_sample_staged else R.string.sign_sample_failed)
+        feedback = getString(when (result) {
+            SignSampleResult.STAGED, SignSampleResult.SAVED -> R.string.sign_sample_staged
+            SignSampleResult.NO_HANDS -> R.string.sign_reject_no_hands
+            SignSampleResult.HAND_OUT_OF_FRAME -> R.string.sign_reject_outside
+            SignSampleResult.INTERRUPTED_TRACKING -> R.string.sign_reject_interrupted
+            SignSampleResult.TOO_BRIEF -> R.string.sign_reject_duration
+            SignSampleResult.TOO_FEW_FRAMES -> R.string.sign_reject_frames
+            SignSampleResult.VOCABULARY_FULL -> R.string.sign_vocab_limit
+            SignSampleResult.STORAGE_FAILURE -> R.string.sign_storage_error
+            SignSampleResult.CAMERA_NOT_READY, null -> R.string.sign_reject_camera
+        })
     }
 
     private fun saveTeaching(label: String) {
@@ -545,6 +565,7 @@ class SignTranslatorActivity : ComponentActivity() {
                                     }
                                 }
                                 AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+                                HandTrackingOverlay(handTracks, Modifier.matchParentSize())
                                 LaunchedEffect(feed) { feed.attach(view, frontCamera) }
                             }
                         } else Text(stringResource(R.string.sign_camera_closed), style = MaterialTheme.typography.labelLarge)
@@ -554,8 +575,14 @@ class SignTranslatorActivity : ComponentActivity() {
                         Text(stringResource(if (frontCamera) R.string.sign_camera_back else R.string.sign_camera_front))
                     }
                     if (cameraError.isNotBlank()) Text(cameraError, color = yellow)
+                    if (feed != null && hands != null) Text(
+                        if (handCount == 0) stringResource(R.string.sign_no_hands)
+                        else stringResource(R.string.sign_hand_count, handCount),
+                        color = if (handCount > 0) cyan else yellow,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     if (feed != null && !teaching) {
                         val status = if (hands == null) R.string.sign_camera_loading
+                            else if (hands == false && selectedLanguage == SignLanguageId.PERSONAL) R.string.sign_reject_outside
                             else if (hands == false) R.string.sign_camera_position
                             else if (confidence == null || (selectedLanguage == SignLanguageId.PERSONAL && trained == 0)) R.string.sign_pose_only
                             else if (matched) R.string.sign_confidence_accepted else R.string.sign_low_confidence
@@ -749,6 +776,32 @@ class SignTranslatorActivity : ComponentActivity() {
     private fun Warning() {
         Text(stringResource(R.string.sign_warning), modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
             color = yellow, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+private val handConnections = listOf(
+    0 to 1, 1 to 2, 2 to 3, 3 to 4,
+    0 to 5, 5 to 6, 6 to 7, 7 to 8,
+    5 to 9, 9 to 10, 10 to 11, 11 to 12,
+    9 to 13, 13 to 14, 14 to 15, 15 to 16,
+    13 to 17, 0 to 17, 17 to 18, 18 to 19, 19 to 20
+)
+
+@Composable
+private fun HandTrackingOverlay(tracks: List<FloatArray>, modifier: Modifier) {
+    Canvas(modifier) {
+        tracks.forEachIndexed { index, points ->
+            val tint = if (index == 0) cyan else Color(0xFFFFA5EF)
+            fun point(at: Int) = Offset(points[at * 2], points[at * 2 + 1])
+            handConnections.forEach { (first, second) ->
+                drawLine(Color.Black, point(first), point(second), 4.dp.toPx())
+                drawLine(tint, point(first), point(second), 2.dp.toPx())
+            }
+            for (joint in 0..20) {
+                drawCircle(Color.Black, 4.dp.toPx(), point(joint))
+                drawCircle(tint, 2.6.dp.toPx(), point(joint))
+            }
+        }
     }
 }
 

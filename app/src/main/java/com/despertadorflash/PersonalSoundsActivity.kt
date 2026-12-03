@@ -1,6 +1,7 @@
 package com.despertadorflash
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioRecord
 import android.os.Bundle
@@ -167,7 +168,7 @@ class PersonalSoundsActivity : ComponentActivity() {
             NeonHeader("Mis sonidos", ::finish)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Solo se guardan características acústicas en este teléfono.")
-                OutlinedButton(onClick = { startActivity(android.content.Intent(this@PersonalSoundsActivity, GuidedSoundActivity::class.java)) },
+                OutlinedButton(onClick = { startActivity(Intent(this@PersonalSoundsActivity, GuidedSoundActivity::class.java)) },
                     enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("ENTRENAMIENTO GUIADO") }
                 Button(onClick = { if (busy) stopCapture() else requestCapture(false) }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (busy) "DETENER" else "GRABAR SONIDO")
@@ -192,6 +193,12 @@ class PersonalSoundsActivity : ComponentActivity() {
                             if (enabled && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
                                 camera.launch(Manifest.permission.CAMERA)
                         })
+                    }
+                    OutlinedButton(onClick = {
+                        startActivity(Intent(this@PersonalSoundsActivity, GuidedSoundActivity::class.java)
+                            .putExtra(GuidedSoundActivity.EXTRA_PROFILE, current.name))
+                    }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("MEJORAR ESTE SONIDO")
                     }
                     TextButton(onClick = { requestCapture(true) }, enabled = !busy) { Text("Practicar") }
                     TextButton(onClick = { remove = current.name }, enabled = !busy) { Text("Eliminar sonido") }
