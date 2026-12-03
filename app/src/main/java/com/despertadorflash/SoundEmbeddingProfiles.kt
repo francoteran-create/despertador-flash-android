@@ -15,12 +15,12 @@ internal object SoundEmbeddingProfiles {
             val oneExample = similarities.size == 1
             val positive = similarities.getOrNull(if (oneExample) 0 else 1) ?: return@mapNotNull null
             val negative = profile.embeddingNegative.maxOfOrNull { dot(embedding, it) } ?: 0.0
-            if (positive < (if (oneExample) .93 else .72) || positive - negative < .07) return@mapNotNull null
+            if (positive < (if (oneExample) .93 else .72) - profile.sensitivity * .025 || positive - negative < .07) return@mapNotNull null
             val spectral = spectra.asSequence()
                 .filterNot { GuidedSoundPolicy.isBackground(it, profile.background) }
                 .map { value -> profile.samples.maxOfOrNull { dot(value, it) } ?: 0.0 }
                 .maxOrNull() ?: return@mapNotNull null
-            if (spectral < (if (oneExample) .88 else .72)) return@mapNotNull null
+            if (spectral < (if (oneExample) .88 else .72) - profile.sensitivity * .025) return@mapNotNull null
             profile to minOf(positive, spectral + .10)
         }.sortedByDescending { it.second }
         val best = ranks.firstOrNull() ?: return null

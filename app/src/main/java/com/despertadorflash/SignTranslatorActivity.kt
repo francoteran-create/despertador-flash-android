@@ -63,6 +63,10 @@ class SignTranslatorActivity : ComponentActivity() {
     private var mode by mutableStateOf(SignMode.RECOGNIZE)
     private var requestedRecording: String? = null
     private var recordingJob: Job? = null
+    private var arming by mutableStateOf<String?>(null)
+    private var captureReport by mutableStateOf(SignCaptureReport(0, 0))
+    private var sampleDiagnostic by mutableStateOf("")
+    private var storeDiagnostic by mutableStateOf("")
     private var pendingCounts by mutableStateOf<Map<String, Int>>(emptyMap())
     private var practiceLabel by mutableStateOf<String?>(null)
     private var hypothesis by mutableStateOf<String?>(null)
@@ -120,7 +124,7 @@ class SignTranslatorActivity : ComponentActivity() {
         requestedRecording = null
         if (granted) {
             startCapture()
-            if (entry != null && mode == SignMode.TEACH) beginRecording(entry)
+            if (entry != null && mode == SignMode.TEACH) armRecording(entry)
         } else cameraError = getString(R.string.sign_camera_denied)
     }
 
@@ -181,14 +185,16 @@ class SignTranslatorActivity : ComponentActivity() {
         matched = false
         metrics = null
         camera = SignCamera(this, session, generation, ::showObservation) {
+            if (takingSample) finishRecording()
             stopCapture()
-            cameraError = getString(R.string.sign_camera_error)
+            cameraError = it
         }
     }
 
     private fun stopCapture() {
         recordingJob?.cancel()
         recordingJob = null
+        arming = null
         confidence = null
         val previous = camera
         camera = null
@@ -219,6 +225,8 @@ class SignTranslatorActivity : ComponentActivity() {
         hands = observation.hands
         handCount = observation.handCount
         handTracks = tracks
+        arming?.let { beginRecording(it) }
+        if (takingSample) captureReport = session.captureReport()
         if (!observation.hands) {
             hypothesis = null
             confirmedSign = null
@@ -289,16 +297,39 @@ class SignTranslatorActivity : ComponentActivity() {
             }
             startCapture()
         }
-        beginRecording(label)
+        armRecording(label)
+    }
+
+    private fun armRecording(label: String) {
+        if (camera == null) return
+        captureReport = SignCaptureReport(0, 0)
+        sampleDiagnostic = ""
+        if (hands != null) {
+            beginRecording(label)
+        } else {
+            arming = label
+            feedback = "Esperando el primer cuadro del detector de manos…"
+            recordingJob = lifecycleScope.launch {
+                delay(12000)
+                stopCapture()
+                cameraError = "La cámara y el detector no entregaron ningún cuadro. Volvé a abrir la cámara."
+            }
+        }
     }
 
     private fun beginRecording(label: String) {
-        if (camera == null || !session.teach(label, staged = true, manual = true)) return
+        arming = null
+        recordingJob?.cancel()
+        if (!session.teach(label, staged = true, manual = true)) {
+            feedback = "No se inició la captura. Revisá el nombre y el estado del diccionario."
+            sampleDiagnostic = feedback
+            return
+        }
         sampleLabel = label
         takingSample = true
-        feedback = getString(if (hands == null) R.string.sign_camera_loading else R.string.sign_recording_sample)
+        feedback = getString(R.string.sign_recording_sample)
         recordingJob = lifecycleScope.launch {
-            delay(8000)
+            delay(15000)
             finishRecording()
         }
     }
@@ -306,6 +337,13 @@ class SignTranslatorActivity : ComponentActivity() {
     private fun finishRecording() {
         recordingJob?.cancel()
         recordingJob = null
+        if (arming != null) {
+            arming = null
+            feedback = "Captura cancelada mientras se preparaba el detector."
+            sampleDiagnostic = feedback
+            return
+        }
+        captureReport = session.captureReport()
         val result = session.finishManualSample()
         takingSample = false
         updatePending(sampleLabel)
@@ -320,16 +358,24 @@ class SignTranslatorActivity : ComponentActivity() {
             SignSampleResult.STORAGE_FAILURE -> R.string.sign_storage_error
             SignSampleResult.CAMERA_NOT_READY, null -> R.string.sign_reject_camera
         })
+        sampleDiagnostic = feedback
     }
 
     private fun saveTeaching(label: String) {
         if (libraryBusy || takingSample) return
         libraryBusy = true
         lifecycleScope.launch {
-            val saved = withContext(Dispatchers.IO) { session.savePending(label) }
+            val result = withContext(Dispatchers.IO) { session.saveAndVerify(label) }
             refreshLibrary()
             updatePending(label)
-            feedback = getString(if (saved) R.string.sign_dictionary_saved else R.string.sign_storage_error)
+            storeDiagnostic = when (result) {
+                SignSaveResult.NO_SAMPLE -> "No hay una muestra lista para guardar."
+                SignSaveResult.STORAGE_FAILURE -> "Falló la escritura local. La muestra sigue lista para reintentar."
+                SignSaveResult.READBACK_FAILURE -> "Falló la lectura de comprobación. La muestra sigue lista para reintentar."
+                SignSaveResult.NEEDS_PRACTICE -> "Guardada y recuperada. La comparación fue ambigua. Tocá PROBAR SEÑA."
+                SignSaveResult.VERIFIED -> "Guardada, recuperada y reconocida en la comprobación local. Tocá PROBAR SEÑA para una nueva captura."
+            }
+            feedback = storeDiagnostic
             libraryBusy = false
         }
     }
@@ -449,20 +495,21 @@ class SignTranslatorActivity : ComponentActivity() {
                 }
             }
             if (teaching) {
+                val active = takingSample || arming != null
                 val unavailable = when {
-                    takingSample -> null
+                    active -> null
                     libraryBusy -> R.string.sign_record_busy
                     !session.storageAvailable -> R.string.sign_storage_load_error
                     entry.isBlank() -> R.string.sign_record_enter_meaning
                     !session.canTeach(entry) -> R.string.sign_vocab_limit
                     else -> null
                 }
-                SignAction(if (takingSample) R.string.sign_stop_recording else R.string.sign_record, Color(0xFFFF526B),
+                SignAction(if (active) R.string.sign_stop_recording else R.string.sign_record, Color(0xFFFF526B),
                     enabled = unavailable == null, recording = true) {
                     focus.clearFocus()
-                    if (takingSample) finishRecording() else teach(entry)
+                    if (active) finishRecording() else teach(entry)
                 }
-                if (takingSample) Text(feedback.ifBlank { stringResource(R.string.sign_recording_sample) },
+                if (active) Text(feedback.ifBlank { stringResource(R.string.sign_recording_sample) },
                     color = Color(0xFFFF657D), style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 unavailable?.let { Text(stringResource(it), color = yellow, style = MaterialTheme.typography.bodySmall) }
@@ -475,7 +522,10 @@ class SignTranslatorActivity : ComponentActivity() {
                         cyan, enabled = !takingSample, onClick = ::toggleCapture)
                     if (!teaching && !pickAction) SignAction(R.string.sign_teach_mode, Color(0xFFC593FF)) { selectMode(SignMode.TEACH) }
                     if (teaching) {
-                        Text(stringResource(R.string.sign_teach_help), style = MaterialTheme.typography.bodySmall)
+                        if (feed == null && !takingSample && arming == null) {
+                        SignAction(R.string.sign_test_hands, cyan, onClick = ::toggleCapture)
+                    }
+                    Text(stringResource(R.string.sign_teach_help), style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(label, { label = it.take(SignDictionary.maxText) }, Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.sign_teach_meaning)) },
                             textStyle = MaterialTheme.typography.titleLarge, enabled = !takingSample && !libraryBusy, maxLines = 3)
@@ -498,7 +548,7 @@ class SignTranslatorActivity : ComponentActivity() {
                             Text(stringResource(R.string.sign_repeat_latest))
                         }
                         SignAction(R.string.sign_save_dictionary, Color(0xFF53E6A4),
-                            enabled = buffered > 0 && !takingSample && !libraryBusy) {
+                            enabled = buffered > 0 && arming == null && !takingSample && !libraryBusy) {
                             focus.clearFocus()
                             saveTeaching(entry)
                         }
@@ -506,7 +556,7 @@ class SignTranslatorActivity : ComponentActivity() {
                             SignAction(R.string.sign_try_saved, cyan, enabled = !libraryBusy) { practice(entry) }
                         }
                         if (feedback.isNotBlank() && !takingSample) Text(feedback,
-                            color = if (feedback == stringResource(R.string.sign_dictionary_saved)) Color(0xFF53E6A4) else yellow,
+                            color = if (feedback.startsWith("Guardada")) Color(0xFF53E6A4) else yellow,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
                     if (!teaching && !pickAction) TextButton(onClick = { advanced = !advanced },
@@ -693,7 +743,20 @@ class SignTranslatorActivity : ComponentActivity() {
                         edited((if (draft.isBlank()) "" else draft.trimEnd() + " ") + text)
                     },
                     onRemoveFavorite = { text -> writeLibrary { session.deleteFavorite(text) } })
-                TextButton(onClick = { diagnostics = !diagnostics }) { Text(stringResource(R.string.sign_metrics)) }
+                TextButton(onClick = { diagnostics = !diagnostics },
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text("DIAGNÓSTICO DE SEÑAS") }
+                if (diagnostics) {
+                    Text("Cámara y detector: " + when {
+                        cameraError.isNotBlank() -> cameraError
+                        feed == null -> "cerrados"
+                        hands == null -> "esperando el primer cuadro"
+                        else -> "listos · ${if (selectedLanguage == SignLanguageId.PERSONAL) "solo manos" else "modelo general"}"
+                    })
+                    if (feed != null) Text("Coordenadas: $handCount mano(s) detectada(s) · ${if (hands == true) "válidas" else "sin coordenadas utilizables"}")
+                    Text("Grabación: ${captureReport.valid} cuadros válidos de ${captureReport.total}. $sampleDiagnostic")
+                    Text("Diccionario: " + storeDiagnostic.ifBlank { if (session.storageAvailable) "disponible" else "falló la lectura inicial" })
+                    if (!teaching) Text("Reconocimiento: " + (confirmedSign ?: hypothesis ?: "sin coincidencia"))
+                }
                 if (diagnostics) metrics?.let {
                     Text(stringResource(R.string.sign_measurements, it.fps, it.latencyMs, it.pssMiB), style = MaterialTheme.typography.bodySmall)
                 }

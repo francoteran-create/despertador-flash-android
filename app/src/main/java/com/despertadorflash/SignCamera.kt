@@ -35,7 +35,7 @@ internal class SignCamera(
     private val session: SignSession,
     private val generation: Long,
     private val onFrame: (SignObservation, SignCameraMetrics?, List<FloatArray>) -> Unit,
-    private val onError: () -> Unit
+    private val onError: (String) -> Unit
 ) : AutoCloseable {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = ContextCompat.getMainExecutor(owner)
@@ -87,7 +87,7 @@ internal class SignCamera(
                     view.viewPort?.let { useCases.setViewPort(it) }
                     cameraProvider.bindToLifecycle(owner, selector, useCases.build())
                 } catch (_: Exception) {
-                    if (open) onError()
+                    if (open) onError("Cámara: no se pudo abrir la cámara seleccionada.")
                 }
             }, main)
         }
@@ -114,6 +114,7 @@ internal class SignCamera(
     }
 
     private fun analyze(image: ImageProxy, view: PreviewView) {
+        var stage = "Cámara: lectura del cuadro"
         try {
             val time = SystemClock.elapsedRealtime()
             if (!open || time - lastFrame < cadence.intervalMs) return
@@ -133,10 +134,12 @@ internal class SignCamera(
                 val input = BitmapImageBuilder(rotated).build()
                 try {
                     val aspect = rotated.width.toFloat() / rotated.height
+                    stage = "Detector de manos: inicialización o lectura"
                     val manual = if (trackingMode == SignTrackingMode.BODY) null else {
                         val detector = handModel ?: createHands().also { handModel = it }
                         detector.detectForVideo(input, time)
                     }
+                    stage = "Detector corporal: inicialización o lectura"
                     val body = if (trackingMode == SignTrackingMode.HANDS) null else {
                         val detector = bodyModel ?: createModel().also { bodyModel = it }
                         detector.detectForVideo(input, time)
@@ -147,6 +150,7 @@ internal class SignCamera(
                         else SignFrame(time, null, null, null,
                             detectedHands = it.overlayHands().count { points -> points.size == 21 })
                     }
+                    stage = "Coordenadas: extracción y normalización"
                     val frame = manual?.personalFrame(time, aspect) ?: bodyFrame ?: return
                     tracks = (manual?.landmarks() ?: body?.overlayHands().orEmpty())
                         .filter { hand -> hand.size == 21 && hand.all { it.x().isFinite() && it.y().isFinite() } }
@@ -155,6 +159,7 @@ internal class SignCamera(
                             if (index % 2 == 0) point.x() * rotated.width else point.y() * rotated.height
                         } }
                     if (!open) return
+                    stage = "Procesamiento de la muestra o del reconocimiento"
                     observation = session.update(generation, frame, bodyFrame) ?: return
                 } finally {
                     input.close()
@@ -182,10 +187,10 @@ internal class SignCamera(
                 } else emptyList()
                 onFrame(observation, metrics, mapped)
             }
-        } catch (_: Exception) {
-            main.execute { if (open) onError() }
-        } catch (_: LinkageError) {
-            main.execute { if (open) onError() }
+        } catch (failure: Exception) {
+            main.execute { if (open) onError("$stage (${failure.javaClass.simpleName}).") }
+        } catch (failure: LinkageError) {
+            main.execute { if (open) onError("$stage (${failure.javaClass.simpleName}).") }
         } finally {
             image.close()
         }
