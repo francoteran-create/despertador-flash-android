@@ -23,11 +23,11 @@ class SignRecognitionTest {
         assertNull(pack.identify(listOf(sample().map { it.copy(left = null, right = it.left) })))
     }
 
-    @Test fun detectorRejectsAmbiguityDiscontinuityAndAbsence() {
+    @Test fun detectorRejectsAmbiguityAndTrimsLongDiscontinuities() {
         val pack = PersonalSignPackage()
         val empty = sample().map { it.copy(left = null) }
         assertFalse(pack.teach("vacío", empty))
-        assertFalse(pack.teach("salto", sample().mapIndexed { i, frame ->
+        assertTrue(PersonalSignPackage().teach("salto", sample().mapIndexed { i, frame ->
             if (i > 4) frame.copy(time = frame.time + 600) else frame
         }))
         for (label in listOf("uno", "otro")) repeat(3) { assertTrue(pack.teach(label, sample())) }
@@ -46,7 +46,17 @@ class SignRecognitionTest {
         assertEquals(SignSampleResult.NO_HANDS, PersonalSignPackage.sampleIssue(listOf(blank)))
         assertEquals(SignSampleResult.HAND_OUT_OF_FRAME,
             PersonalSignPackage.sampleIssue(listOf(blank.copy(detectedHands = 1))))
-        assertEquals(SignSampleResult.TOO_BRIEF, PersonalSignPackage.sampleIssue(hand.take(3)))
+        assertNull(PersonalSignPackage.sampleIssue(hand.take(1)))
+        assertTrue(packageUnderTest.teach("Corta", hand.take(1)))
+    }
+
+    @Test fun briefMotionCanBeSavedWithMissingIntermediateTracking() {
+        val pack = PersonalSignPackage()
+        val frames = sample(duration = 280)
+        val interrupted = frames.filterIndexed { index, _ -> index !in 4..7 }
+        assertTrue(pack.teach("Mover", interrupted))
+        assertEquals("Mover", pack.identify(listOf(frames)))
+        assertNull(pack.identify(listOf(sample(duration = 300) { 1f })))
     }
 
     @Test fun humanAnchorRequiresAFaceAndExpiresAfterAnOcclusion() {

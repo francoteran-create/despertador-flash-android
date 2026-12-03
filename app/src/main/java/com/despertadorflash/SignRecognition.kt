@@ -69,7 +69,7 @@ internal class PersonalSignPackage : SignLanguagePackage {
 
     fun teach(label: String, frames: List<SignFrame>): Boolean {
         if (label.isBlank() || label.length > SignDictionary.maxText) return false
-        val visible = frames.filter { it.left != null || it.right != null }
+        val visible = usableTrack(frames)
         if (sampleIssue(frames, visible) != null) return false
         if (label !in templates && templates.size >= maxLabels) return false
         val entries = templates.getOrPut(label) { mutableListOf() }
@@ -83,7 +83,7 @@ internal class PersonalSignPackage : SignLanguagePackage {
     override fun predict(windows: List<List<SignFrame>>): SignPrediction {
         val eligible = templates.filterValues { it.size >= samplesRequired }
         if (eligible.isEmpty()) return SignPrediction(null)
-        val candidates = windows.map { frames -> frames.filter { it.left != null || it.right != null } }
+        val candidates = windows.map(::usableTrack)
             .filter { sampleIssue(it, it) == null }
             .map { centered(resample(it)) }
         if (candidates.isEmpty()) return SignPrediction(null)
@@ -112,26 +112,44 @@ internal class PersonalSignPackage : SignLanguagePackage {
         const val steps = 12
 
         private fun resample(frames: List<SignFrame>): List<SignFrame> {
-            var index = 0
             val first = frames.first().time
             val duration = frames.last().time - first
+            var index = 0
             return List(steps) { step ->
                 val target = first + duration * step / (steps - 1)
-                while (index < frames.lastIndex &&
-                    abs(frames[index + 1].time - target) < abs(frames[index].time - target)) index++
-                frames[index]
+                while (index < frames.lastIndex && frames[index + 1].time <= target) index++
+                val earlier = frames[index]
+                val later = frames.getOrNull(index + 1)
+                if (later == null || later.time - earlier.time !in 1L..300L) earlier
+                else {
+                    val amount = (target - earlier.time).toFloat() / (later.time - earlier.time)
+                    fun blend(one: FloatArray?, two: FloatArray?): FloatArray? =
+                        if (one == null || two == null || one.size != two.size) {
+                            if (amount < .5f) one else two
+                        } else FloatArray(one.size) { i -> one[i] + (two[i] - one[i]) * amount }
+                    earlier.copy(time = target, left = blend(earlier.left, later.left), right = blend(earlier.right, later.right))
+                }
             }
         }
 
-        fun sampleIssue(frames: List<SignFrame>, visible: List<SignFrame> =
-            frames.filter { it.left != null || it.right != null }): SignSampleResult? {
+        private fun usableTrack(frames: List<SignFrame>): List<SignFrame> {
+            val groups = mutableListOf<MutableList<SignFrame>>()
+            for (frame in frames) {
+                if (frame.left == null && frame.right == null) continue
+                val last = groups.lastOrNull()?.lastOrNull()
+                if (last == null || frame.time - last.time > 450) groups.add(mutableListOf(frame))
+                else if (frame.time > last.time) groups.last().add(frame)
+            }
+            return groups.maxWithOrNull(compareBy<List<SignFrame>> { it.last().time - it.first().time }
+                .thenBy { it.size }).orEmpty()
+        }
+
+        fun sampleIssue(frames: List<SignFrame>, visible: List<SignFrame> = usableTrack(frames)): SignSampleResult? {
             if (frames.isEmpty()) return SignSampleResult.CAMERA_NOT_READY
             if (visible.isEmpty()) return if (frames.any { it.detectedHands > 0 }) SignSampleResult.HAND_OUT_OF_FRAME
                 else SignSampleResult.NO_HANDS
-            if (visible.zipWithNext().any { (first, second) -> second.time - first.time !in 1L..450L })
+            if (visible.size == 1 && frames.count { it.left != null || it.right != null } > 1)
                 return SignSampleResult.INTERRUPTED_TRACKING
-            if (visible.last().time - visible.first().time < 400) return SignSampleResult.TOO_BRIEF
-            if (visible.size < 4) return SignSampleResult.TOO_FEW_FRAMES
             return null
         }
 
@@ -152,6 +170,9 @@ internal class PersonalSignPackage : SignLanguagePackage {
                 return Float.POSITIVE_INFINITY
             if (exampleMovement < .08f && observedMovement > .22f)
                 return Float.POSITIVE_INFINITY
+            if (exampleMovement < .08f && observedMovement < .08f) {
+                return frameCost(first[steps / 2], second[steps / 2])
+            }
             var previous = FloatArray(steps + 1) { Float.POSITIVE_INFINITY }
             previous[0] = 0f
             for (i in 1..steps) {
@@ -239,7 +260,7 @@ internal enum class SignSamplePhase { PREPARE, RECORD }
 internal data class SignObservation(
     val hands: Boolean, val token: String? = null, val phase: SignSamplePhase? = null,
     val sampleResult: SignSampleResult? = null, val matched: Boolean? = null, val options: List<String>? = null,
-    val handCount: Int = 0
+    val handCount: Int = 0, val hypothesis: String? = null
 )
 
 internal class SignSession(
@@ -423,7 +444,8 @@ internal class SignSession(
             gate.hear(null, false, frame.time)
             return SignObservation(false, handCount = frame.detectedHands)
         }
-        if (lastAnalysis != Long.MIN_VALUE && frame.time - lastAnalysis < 270)
+        val analysisInterval = if (handMode) 110L else 270L
+        if (lastAnalysis != Long.MIN_VALUE && frame.time - lastAnalysis < analysisInterval)
             return SignObservation(true, handCount = frame.detectedHands)
         lastAnalysis = frame.time
         val current = windows(rolling, frame.time, handMode)
@@ -431,7 +453,7 @@ internal class SignSession(
             ?: selected.predict(current)
         val token = gate.hear(prediction.accepted, true, frame.time)
         return SignObservation(true, token, matched = prediction.accepted != null,
-            options = prediction.options, handCount = frame.detectedHands)
+            options = prediction.options, handCount = frame.detectedHands, hypothesis = prediction.accepted ?: prediction.options.firstOrNull())
     }
 
     private fun append(track: ArrayDeque<SignFrame>, frame: SignFrame, clearOnMissing: Boolean) {
@@ -441,7 +463,7 @@ internal class SignSession(
     }
 
     private fun windows(track: ArrayDeque<SignFrame>, now: Long, handMode: Boolean): List<List<SignFrame>> {
-        val durations = if (handMode) listOf(650L, 900L, 1300L, 1700L) else listOf(900L, 1300L, 1700L)
+        val durations = if (handMode) listOf(280L, 450L, 650L, 900L, 1300L, 1700L) else listOf(900L, 1300L, 1700L)
         return durations.mapNotNull { duration ->
             track.filter { now - it.time <= duration }.takeIf {
                 it.isNotEmpty() && now - it.first().time >= duration - 250

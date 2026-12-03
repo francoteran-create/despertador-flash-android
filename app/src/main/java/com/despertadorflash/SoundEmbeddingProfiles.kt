@@ -11,15 +11,16 @@ internal object SoundEmbeddingProfiles {
     fun match(embedding: FloatArray, spectra: List<FloatArray>, profiles: List<LearnedSound>): PersonalSoundHit? {
         if (!valid(embedding) || spectra.isEmpty()) return null
         val ranks = profiles.mapNotNull { profile ->
-            val positive = profile.embeddingPositive.map { dot(embedding, it) }.sortedDescending().getOrNull(1)
-                ?: return@mapNotNull null
+            val similarities = profile.embeddingPositive.map { dot(embedding, it) }.sortedDescending()
+            val oneExample = similarities.size == 1
+            val positive = similarities.getOrNull(if (oneExample) 0 else 1) ?: return@mapNotNull null
             val negative = profile.embeddingNegative.maxOfOrNull { dot(embedding, it) } ?: 0.0
-            if (positive < .72 || positive - negative < .07) return@mapNotNull null
+            if (positive < (if (oneExample) .93 else .72) || positive - negative < .07) return@mapNotNull null
             val spectral = spectra.asSequence()
                 .filterNot { GuidedSoundPolicy.isBackground(it, profile.background) }
                 .map { value -> profile.samples.maxOfOrNull { dot(value, it) } ?: 0.0 }
                 .maxOrNull() ?: return@mapNotNull null
-            if (spectral < .72) return@mapNotNull null
+            if (spectral < (if (oneExample) .88 else .72)) return@mapNotNull null
             profile to minOf(positive, spectral + .10)
         }.sortedByDescending { it.second }
         val best = ranks.firstOrNull() ?: return null

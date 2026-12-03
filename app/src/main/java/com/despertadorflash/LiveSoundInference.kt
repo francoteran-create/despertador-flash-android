@@ -5,6 +5,7 @@ import android.util.Log
 import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier
 import com.google.mediapipe.tasks.audio.core.RunningMode
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.components.containers.AudioData
 
 /** One graph per live stream. The original MediaPipe path is opened only on failure. */
 internal class LiveSoundInference(
@@ -32,13 +33,22 @@ internal class LiveSoundInference(
     private var fallback: AudioClassifier? = null
     @Volatile private var closed = false
 
-    fun offer(capture: SoundPcmCapture) {
+    fun offer(capture: SoundPcmCapture) = offer(capture.pcm(), capture.timestamp(), capture::block)
+
+    fun offer(pcm: FloatArray, timestamp: Long) = offer(pcm, timestamp) {
+        val data = AudioData.create(AudioData.AudioDataFormat.builder()
+            .setNumOfChannels(1).setSampleRate(16000f).build(), pcm.size)
+        data.load(pcm)
+        data
+    }
+
+    private fun offer(pcm: FloatArray, timestamp: Long, fallbackData: () -> AudioData) {
         if (closed) return
         val engine = dual
         if (engine != null) {
             val frames = ArrayList<Pair<SoundModelOutput.Frame, Double>>(2)
             try {
-                windows.offer(capture.pcm(), capture.timestamp()) { pcm, at ->
+                windows.offer(pcm, timestamp) { pcm, at ->
                     val start = System.nanoTime()
                     val frame = engine.frame(pcm, at)
                     frames.add(frame to (System.nanoTime() - start) / 1_000_000.0)
@@ -54,7 +64,7 @@ internal class LiveSoundInference(
             }
         }
         val original = fallback ?: openFallback().also { fallback = it }
-        original.classifyAsync(capture.block(), capture.timestamp())
+        original.classifyAsync(fallbackData(), timestamp)
     }
 
     private fun disableDual(engine: YamnetDualOutput, error: Throwable) {

@@ -428,7 +428,11 @@ internal class SoundLabActivity : ComponentActivity() {
         when (request) {
             is SampleRequest.Teach -> {
                 val existing = profiles[request.name].orEmpty()
-                val samples = (existing + listOf(features)).takeLast(PersonalSoundFeatures.maximumSamples)
+                if (existing.size >= PersonalSoundFeatures.maximumSamples) {
+                    learningFeedback = "El perfil alcanzó el límite de muestras. Se conservaron las anteriores."
+                    return
+                }
+                val samples = existing + listOf(features)
                 saveProfiles(profiles + (request.name to samples))
                 learningFeedback = "${request.name}: ${samples.size} muestras. " +
                     if (samples.size < PersonalSoundFeatures.minimumSamples) "Todavía hay evidencia insuficiente." else "Probá con otra grabación del mismo sonido. Podés guardar ejemplos a distintas distancias y con ruido moderado."

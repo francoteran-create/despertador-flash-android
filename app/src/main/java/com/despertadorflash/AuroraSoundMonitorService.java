@@ -159,7 +159,7 @@ public final class AuroraSoundMonitorService extends Service {
       if(hit!=null&&personal.allowAlert(hit,evidenceAt))publishPersonal(hit,run);
       for(java.util.Map.Entry<String,Float> sound:SoundEvidence.liveScores(frame.scores).entrySet()){
        if(!activeClassifier.get())return;
-       consider(sound.getKey(),Math.round(sound.getValue()*100f),run,evidenceAt);
+       consider(sound.getKey(),Math.round(sound.getValue()*100f),run,evidenceAt,personal.hasTransient(frame.timestampMs));
       }
     },err->{
      if(activeClassifier.get())callbackError.compareAndSet(null,
@@ -271,10 +271,10 @@ public final class AuroraSoundMonitorService extends Service {
    try{nm.notify("aurora_personal_sound",5688,b.build());}catch(SecurityException ignored){}
   });
  }
- private synchronized void consider(String found,int percent,long run,long evidenceAt){
+ private synchronized void consider(String found,int percent,long run,long evidenceAt,boolean transientEvidence){
   if(!listening||sessionId!=run)return;
   int sensitivity=getSharedPreferences("aurora",0).getInt("monitor_sensitivity",1);
-  if(!gate.accept(found,percent,sensitivity,evidenceAt))return;
+  if(!gate.accept(found,percent,sensitivity,evidenceAt,transientEvidence))return;
   final String gameText;
   if(gamePresentation){
    gameSounds.observe(java.util.Collections.singletonMap(found,percent/100f),evidenceAt);

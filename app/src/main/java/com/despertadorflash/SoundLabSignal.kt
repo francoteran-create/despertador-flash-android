@@ -98,7 +98,7 @@ internal object SoundLabWav {
 
 internal object PersonalSoundFeatures {
     const val minimumSamples = 1
-    const val maximumSamples = 6
+    const val maximumSamples = 12
     const val dimensions = 64
 
     /** Relative spectrum over the sample, plus variation between short segments. */

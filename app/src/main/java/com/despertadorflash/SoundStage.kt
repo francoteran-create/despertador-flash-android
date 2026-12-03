@@ -1,8 +1,6 @@
 package com.despertadorflash
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -21,7 +19,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.ComposeView
@@ -41,32 +38,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.abs
-import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.sin
 
 internal data class SoundStageReading(val label: String, val score: Int, val accepted: Boolean) {
-    val higherConfidence get() = accepted && score >= 65
+    val higherConfidence get() = accepted
     val title get() = label.removePrefix("POSIBLE ").ifBlank { "Sonido sin identificar" }
-    val qualifier get() = if (higherConfidence) "Mayor confianza · IA $score/100" else "Detección probable · IA $score/100"
-}
-
-internal fun soundWave(pcm: FloatArray): FloatArray {
-    val points = FloatArray(48)
-    if (pcm.isEmpty()) return points
-    val count = minOf(pcm.size, 2048)
-    val start = pcm.size - count
-    for (index in points.indices) {
-        val from = start + (index * count / points.size)
-        val until = maxOf(from + 1, start + ((index + 1) * count / points.size))
-        var peak = 0f
-        for (sample in from until until) {
-            val value = pcm[sample]
-            if (value.isFinite() && abs(value) > abs(peak)) peak = value
-        }
-        points[index] = (peak * 2.6f).coerceIn(-1f, 1f)
-    }
-    return points
+    val qualifier get() = if (higherConfidence) "Detección confirmada · IA $score/100" else "Detección probable · IA $score/100"
 }
 
 internal class SoundStage(activity: SenseActivity) {
@@ -74,12 +52,13 @@ internal class SoundStage(activity: SenseActivity) {
     private var status by mutableStateOf("Micrófono apagado")
     private var detail by mutableStateOf("")
     private var readings by mutableStateOf(emptyList<SoundStageReading>())
-    private val wave = mutableStateOf(FloatArray(48))
+    private val spectrum = mutableStateOf<MusicSpectrum.Result?>(null)
     private var signalPresent by mutableStateOf(false)
     private var speakerMode by mutableStateOf(false)
+    private var onPainted: Runnable? = null
     val view = ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        setContent { SoundStageScreen(running, status, detail, readings, wave, signalPresent, speakerMode, activity::performSoundAction) }
+        setContent { SoundStageScreen(running, status, detail, readings, spectrum, signalPresent, speakerMode, { onPainted.also { onPainted = null } }, activity::performSoundAction) }
     }
 
     fun status(active: Boolean, info: String, extra: String) {
@@ -93,13 +72,19 @@ internal class SoundStage(activity: SenseActivity) {
 
     fun clearSignal() {
         if (readings.isNotEmpty()) readings = emptyList()
-        if (wave.value.any { it != 0f }) wave.value = FloatArray(48)
+        clearSpectrum()
+    }
+
+    fun clearSpectrum() {
+        spectrum.value = null
+        onPainted = null
         signalPresent = false
     }
 
-    fun levels(samples: FloatArray) {
-        wave.value = samples
-        signalPresent = samples.any { abs(it) > .026f }
+    fun showSpectrum(reading: MusicSpectrum.Result, painted: Runnable) {
+        onPainted = painted
+        spectrum.value = reading
+        signalPresent = reading.spectrum.any { it > 0f }
     }
 
     fun detections(items: List<SoundLiveWindow.Item>, confirmed: Map<String, Long>, now: Long) {
@@ -118,7 +103,7 @@ private val stageColors = darkColorScheme(
 private val secondaries = linkedMapOf(
     "history" to "Historial de sonidos", "sensitivity" to "Sensibilidad",
     "alerts" to "Configuración de alertas", "vibration" to "Vibración", "flash" to "Flash",
-    "diagnostic" to "Diagnóstico", "lab" to "Laboratorio y enseñar un sonido", "records" to "Registros guardados", "preferences" to "Preferencias",
+    "input" to "Fuente del micrófono", "diagnostic" to "Diagnóstico", "lab" to "Laboratorio y enseñar un sonido", "records" to "Registros guardados", "preferences" to "Preferencias",
     "assist" to "Asistente de fotos y sonidos", "voice" to "Transcripción y traducción",
     "spectrum" to "Espectro e intensidad", "rotate" to "Cambiar orientación"
 )
@@ -126,7 +111,8 @@ private val secondaries = linkedMapOf(
 @Composable
 internal fun SoundStageScreen(
     active: Boolean, status: String, detail: String, readings: List<SoundStageReading>,
-    wave: State<FloatArray>, signalPresent: Boolean, speakerMode: Boolean = false, action: (String) -> Unit
+    spectrum: State<MusicSpectrum.Result?>, signalPresent: Boolean, speakerMode: Boolean = false,
+    painted: () -> Runnable? = { null }, action: (String) -> Unit
 ) {
     MaterialTheme(colorScheme = stageColors) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
@@ -146,7 +132,7 @@ internal fun SoundStageScreen(
                         style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 4.dp))
                     if (compact) {
                         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            SoundScene(active, status, detail, readings, wave, signalPresent, Modifier.weight(1f).fillMaxHeight(), true)
+                            SoundScene(active, status, detail, readings, spectrum, signalPresent, painted, Modifier.weight(1f).fillMaxHeight(), true)
                             Column(Modifier.widthIn(max = 280.dp).fillMaxWidth(.39f).padding(start = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 StageControl(true, !active) { action("start") }
@@ -154,7 +140,7 @@ internal fun SoundStageScreen(
                             }
                         }
                     } else {
-                        SoundScene(active, status, detail, readings, wave, signalPresent, Modifier.weight(1f).fillMaxWidth(), false)
+                        SoundScene(active, status, detail, readings, spectrum, signalPresent, painted, Modifier.weight(1f).fillMaxWidth(), false)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                             Box(Modifier.weight(1f)) { StageControl(true, !active) { action("start") } }
                             Box(Modifier.weight(1f)) { StageControl(false, active) { action("stop") } }
@@ -220,7 +206,7 @@ internal fun SoundApproximationNotice(modifier: Modifier = Modifier, inGame: Boo
 @Composable
 private fun SoundScene(
     active: Boolean, status: String, detail: String, readings: List<SoundStageReading>,
-    wave: State<FloatArray>, signalPresent: Boolean, modifier: Modifier, compact: Boolean
+    spectrum: State<MusicSpectrum.Result?>, signalPresent: Boolean, painted: () -> Runnable?, modifier: Modifier, compact: Boolean
 ) {
     val event = readings.firstOrNull()
     val waveformVisible = active && signalPresent
@@ -229,7 +215,13 @@ private fun SoundScene(
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(status, color = if (active) cyan else Color(0xFFD0CDCF), textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        SignalWave(wave, Modifier.fillMaxWidth().height(if (compact) 32.dp else 60.dp))
+        AndroidView(factory = ::MusicSpectrumView,
+            modifier = Modifier.fillMaxWidth().height(if (compact) 100.dp else 160.dp),
+            update = { view ->
+                val reading = spectrum.value
+                if (reading == null) view.reset() else if (reading !== view.tag) view.show(reading, painted())
+                view.tag = reading
+            })
         SoundArtwork(event?.let { soundArt(it.label) } ?: if (waveformVisible) SoundArt.UNKNOWN else SoundArt.IDLE, phase,
             Modifier.size(if (compact) 76.dp else 152.dp))
         Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
@@ -251,45 +243,6 @@ private fun SoundScene(
                 Text(detail, color = Color(0xFFD0CDCF), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             }
         }
-    }
-}
-
-@Composable
-private fun SignalWave(wave: State<FloatArray>, modifier: Modifier) {
-    val progress = remember { Animatable(1f) }
-    var start by remember { mutableStateOf(FloatArray(48)) }
-    var end by remember { mutableStateOf(FloatArray(48)) }
-    LaunchedEffect(wave) {
-        snapshotFlow { wave.value }.collectLatest { incoming ->
-            if (incoming.all { it == 0f }) {
-                start = incoming
-                end = incoming
-                progress.snapTo(1f)
-            } else {
-                val lastFraction = progress.value
-                start = FloatArray(incoming.size) { i -> start[i] + (end[i] - start[i]) * lastFraction }
-                end = incoming
-                progress.snapTo(0f)
-                progress.animateTo(1f, tween(140))
-            }
-        }
-    }
-    Canvas(modifier) {
-        val samples = end
-        val middle = size.height / 2
-        drawLine(Color(0xFF323B41), Offset(0f, middle), Offset(size.width, middle), 1.dp.toPx())
-        if (samples.isEmpty() || samples.all { it == 0f }) return@Canvas
-        val path = Path()
-        val from = start
-        val fraction = progress.value
-        samples.forEachIndexed { i, sample ->
-            val x = size.width * i / (samples.size - 1).coerceAtLeast(1)
-            val y = middle + middle * .88f * (from[i] + (sample - from[i]) * fraction)
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        val colors = Brush.horizontalGradient(listOf(magenta, cyan, yellow))
-        drawPath(path, colors, alpha = .25f, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(path, colors, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 

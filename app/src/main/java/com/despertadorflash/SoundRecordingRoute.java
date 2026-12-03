@@ -52,11 +52,22 @@ final class SoundRecordingRoute implements AutoCloseable {
 
  @SuppressLint("MissingPermission") // Both activities check RECORD_AUDIO before dispatching capture.
  static SoundRecordingRoute open(Context context,Source source,boolean speaker,AudioDeviceInfo preferred,Effect gain,Effect noise){
+  return openAtRate(context,source,speaker,preferred,gain,noise,SoundAudioCapturePolicy.SAMPLE_RATE_HZ,false);
+ }
+
+ @SuppressLint("MissingPermission")
+ static SoundRecordingRoute openMusicInput(Context context,Source source,boolean speaker,int rate){
+  return openAtRate(context,source,speaker,null,Effect.DEFAULT,Effect.DEFAULT,rate,true);
+ }
+
+ @SuppressLint("MissingPermission")
+ private static SoundRecordingRoute openAtRate(Context context,Source source,boolean speaker,AudioDeviceInfo preferred,
+                                               Effect gain,Effect noise,int rate,boolean pcm16Only){
   SoundRecordingRoute route=new SoundRecordingRoute(context,source,speaker);
   try{
    if(speaker)route.enableCommunicationSpeaker();
-   route.recorder=buildRecorder(source,AudioFormat.ENCODING_PCM_FLOAT,Float.BYTES);
-   if(route.recorder==null)route.recorder=buildRecorder(source,AudioFormat.ENCODING_PCM_16BIT,Short.BYTES);
+   if(!pcm16Only)route.recorder=buildRecorder(source,AudioFormat.ENCODING_PCM_FLOAT,Float.BYTES,rate);
+   if(route.recorder==null)route.recorder=buildRecorder(source,AudioFormat.ENCODING_PCM_16BIT,Short.BYTES,rate);
    if(route.recorder==null)
     throw new IllegalStateException(context.getString(R.string.capture_record_unavailable,source.name()));
    if(preferred!=null)route.preferredRejected=!route.recorder.setPreferredDevice(preferred);
@@ -69,8 +80,7 @@ final class SoundRecordingRoute implements AutoCloseable {
  }
 
  @SuppressLint("MissingPermission")
- private static AudioRecord buildRecorder(Source source,int encoding,int bytes){
-  int rate=SoundAudioCapturePolicy.SAMPLE_RATE_HZ;
+ private static AudioRecord buildRecorder(Source source,int encoding,int bytes,int rate){
   int channels=AudioFormat.CHANNEL_IN_MONO;
   int minimum=AudioRecord.getMinBufferSize(rate,channels,encoding);
   if(minimum<=0)return null;

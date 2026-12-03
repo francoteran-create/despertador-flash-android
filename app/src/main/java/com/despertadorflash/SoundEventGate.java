@@ -58,6 +58,14 @@ public final class SoundEventGate {
  }
 
  public synchronized Decision evaluate(String label,int confidence,int sensitivity,long elapsedMs){
+  return evaluate(label,confidence,sensitivity,elapsedMs,false);
+ }
+
+ public boolean accept(String label,int confidence,int sensitivity,long elapsedMs,boolean transientEvidence){
+  return evaluate(label,confidence,sensitivity,elapsedMs,transientEvidence)==Decision.ACCEPTED;
+ }
+
+ private synchronized Decision evaluate(String label,int confidence,int sensitivity,long elapsedMs,boolean transientEvidence){
   if(label==null||label.isEmpty()||elapsedMs<0||confidence<0||confidence>100)return Decision.INVALID;
   if(confidence<threshold(label,sensitivity,tuned))return Decision.BELOW_THRESHOLD;
   Candidate candidate=candidates.get(label);
@@ -99,7 +107,12 @@ public final class SoundEventGate {
    label.equals("POSIBLE VOZ HUMANA") ||
    (tuned&&(label.equals("POSIBLE CONVERSACIÓN")||label.equals("POSIBLE AGUA")));
   // Generic classes can be mistakenly high-scoring on one short frame.
-  if(candidate.hits<2&&((sensitivity>=2&&!urgent)||ambiguousGeneric||confidence<immediate))
+  // An onset may corroborate an explicit, high-scoring impact class. It never supplies a label.
+  int transientThreshold=label.equals("POSIBLE TIMBRE DE PUERTA")?40:78;
+  boolean clearImpact=transientEvidence&&confidence>=transientThreshold&&
+   (label.equals("POSIBLES GOLPES O IMPACTOS")||label.equals("POSIBLES GOLPES EN UNA PUERTA")||
+    label.equals("POSIBLE PORTAZO")||label.equals("POSIBLE TIMBRE DE PUERTA"));
+  if(candidate.hits<2&&!clearImpact&&((sensitivity>=2&&!urgent)||ambiguousGeneric||confidence<immediate))
    return Decision.NEEDS_CONFIRMATION;
   String family=SoundEventFamily.key(label);
   Long familyPrevious=familyAlertAt.get(family);
