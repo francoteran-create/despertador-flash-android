@@ -130,4 +130,5 @@
     <string name="sign_try_saved">PROBAR SEÑA</string>
     <string name="sign_hypothesis">Posible seña: «%1$s»</string>
     <string name="sign_confirmed">Seña confirmada: «%1$s»</string>
+    <string name="sign_test_hands">PROBAR CÁMARA Y MANOS</string>
 </resources>

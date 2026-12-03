@@ -121,6 +121,33 @@ class SignRecognitionTest {
         assertTrue(session.labels().isEmpty())
     }
 
+    @Test fun isolatedTrackedFramesStillYieldASavableStaticSample() {
+        val session = SignSession()
+        val run = session.resetSignal()
+        val pose = SignFrame(0, FloatArray(62) { .4f }, null, null)
+        assertTrue(session.teach("Puerta", staged = true, manual = true))
+        session.update(run, pose)
+        session.update(run, SignFrame(500, null, null, null))
+        session.update(run, pose.copy(time = 1200))
+        assertEquals(SignCaptureReport(3, 2), session.captureReport())
+        assertEquals(SignSampleResult.STAGED, session.finishManualSample())
+        assertEquals(SignSaveResult.VERIFIED, session.saveAndVerify("Puerta"))
+        assertEquals("Puerta", session.packages.first().identify(listOf(listOf(pose))))
+    }
+
+    @Test fun saveReportsWhenTheWrittenSampleCannotBeReadBack() {
+        val store = object : SignDictionaryStore {
+            override fun load() = SignDictionary()
+            override fun save(dictionary: SignDictionary) = Unit
+        }
+        val session = SignSession(store = store)
+        val run = session.resetSignal()
+        assertTrue(session.teach("Hola", staged = true, manual = true))
+        session.update(run, sample().first())
+        assertEquals(SignSampleResult.STAGED, session.finishManualSample())
+        assertEquals(SignSaveResult.READBACK_FAILURE, session.saveAndVerify("Hola"))
+    }
+
     @Test fun firstManualExamplePersistsAndIsRecognizedAfterReload() {
         val store = object : SignDictionaryStore {
             var value = SignDictionary()

@@ -2,7 +2,6 @@ package com.despertadorflash
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.media.AudioFormat
 import android.media.AudioRecord
 import android.os.Bundle
 import android.os.SystemClock
@@ -29,7 +28,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.roundToInt
 
 class GuidedSoundActivity : ComponentActivity() {
     companion object {
@@ -100,7 +98,9 @@ class GuidedSoundActivity : ComponentActivity() {
         }
         fun decode(rows: JSONArray, limit: Int) = (0 until minOf(rows.length(), limit)).map {
             val entry = rows.getJSONObject(it)
-            GuidedExample(vector(entry.getJSONArray("spectrum"), 64), vector(entry.getJSONArray("embedding"), 1024))
+            GuidedExample(vector(entry.getJSONArray("spectrum"), 64), vector(entry.getJSONArray("embedding"), 1024),
+                entry.optJSONArray("attack")?.let { vector(it, SoundAttackFingerprint.dimensions) }
+                    ?.takeIf(SoundAttackFingerprint::valid))
         }
         return runCatching {
             if (stored.startsWith("[")) Draft(fallback, decode(JSONArray(stored), GuidedSoundPolicy.examplesRequired))
@@ -116,7 +116,11 @@ class GuidedSoundActivity : ComponentActivity() {
     private fun saveDraft(name: String, draft: Draft) {
         fun array(values: FloatArray) = JSONArray().apply { values.forEach { put(it.toDouble()) } }
         fun rows(values: List<GuidedExample>) = JSONArray().apply {
-            values.forEach { put(JSONObject().put("spectrum", array(it.spectrum)).put("embedding", array(it.embedding))) }
+            values.forEach { example ->
+                val row = JSONObject().put("spectrum", array(example.spectrum)).put("embedding", array(example.embedding))
+                example.attack?.let { row.put("attack", array(it)) }
+                put(row)
+            }
         }
         val value = JSONObject().put("exercise", draft.exercise)
             .put("examples", rows(draft.examples)).put("background", rows(draft.background))
@@ -189,8 +193,7 @@ class GuidedSoundActivity : ComponentActivity() {
         val sensitivity = preferences.getInt("music_sensitivity", 2).coerceIn(0, 2)
         var note: String? = null
         YamnetDualOutput(this).use { engine ->
-            SoundRecordingRoute.open(this, SoundRecordingRoute.Source.VOICE_RECOGNITION, false, null,
-                SoundRecordingRoute.Effect.DEFAULT, SoundRecordingRoute.Effect.DEFAULT).use { route ->
+            PersonalSoundWindow.openInput(this).use { route ->
                 val input = route.recorder()
                 recorder = input
                 try {
@@ -240,10 +243,8 @@ class GuidedSoundActivity : ComponentActivity() {
             val reader = GuidedAudio(input, threshold, sensitivity)
             fun example(block: FloatArray, previous: FloatArray): GuidedExample? {
                 val spectrum = PersonalSoundFeatures.extract(block) ?: return null
-                val waveform = FloatArray(15600)
-                previous.copyInto(waveform, 0, previous.size - 7600)
-                block.copyInto(waveform, 7600)
-                return GuidedExample(spectrum, engine.analyze(waveform) ?: return null)
+                val waveform = PersonalSoundWindow.waveform(previous, block)
+                return GuidedExample(spectrum, engine.analyze(waveform) ?: return null, SoundAttackFingerprint.extract(waveform))
             }
             update("MIDIENDO RUIDO AMBIENTAL", "Esperá la indicación antes de hacer el sonido.")
             val ambient = ArrayList<FloatArray>(4)
@@ -294,45 +295,20 @@ class GuidedSoundActivity : ComponentActivity() {
                 samples = (existing?.samples.orEmpty() + newExamples.map { it.spectrum }),
                 background = (existing?.background.orEmpty() + negatives.map { it.spectrum }).takeLast(3),
                 embeddingPositive = (existing?.embeddingPositive.orEmpty() + newExamples.map { it.embedding }),
-                embeddingNegative = (existing?.embeddingNegative.orEmpty() + negatives.map { it.embedding }).takeLast(3)
+                embeddingNegative = (existing?.embeddingNegative.orEmpty() + negatives.map { it.embedding }).takeLast(3),
+                attacks = existing?.attacks.orEmpty() + newExamples.mapNotNull { it.attack }
             )
             if (existing == null) old + learned else old.map { if (it.name == existing.name) learned else it }
         }
 
     private inner class GuidedAudio(private val input: AudioRecord, private val threshold: Int, private val sensitivity: Int) {
         private val dsp = MusicSpectrum()
-        private val chunk = FloatArray(743)
-        private val pcm16 = ShortArray(chunk.size)
-        private val display = ShortArray(MusicSpectrum.FRAME)
+        private val reader = PersonalSoundWindow.Reader(input)
 
-        fun block(): FloatArray? {
-            val result = FloatArray(8000)
-            var offset = 0
-            while (offset < result.size && going) {
-                val requested = minOf(chunk.size, result.size - offset)
-                val read = if (input.audioFormat == AudioFormat.ENCODING_PCM_FLOAT) {
-                    input.read(chunk, 0, requested, AudioRecord.READ_BLOCKING)
-                } else {
-                    input.read(pcm16, 0, requested, AudioRecord.READ_BLOCKING).also { size ->
-                        for (i in 0 until size) chunk[i] = pcm16[i] / 32768f
-                    }
-                }
-                if (!going) return null
-                check(read > 0)
-                chunk.copyInto(result, offset, 0, read)
-                offset += read
-                val length = (read.toDouble() * MusicSpectrum.RATE / 16000).roundToInt().coerceAtMost(display.size)
-                for (i in 0 until length) {
-                    val point = i * 16000f / MusicSpectrum.RATE
-                    val a = point.toInt().coerceAtMost(read - 1)
-                    val b = minOf(a + 1, read - 1)
-                    val value = chunk[a] + (chunk[b] - chunk[a]) * (point - a)
-                    display[i] = (value * 32768).toInt().coerceIn(-32768, 32767).toShort()
-                }
-                val reading = dsp.analyze(display, length, SystemClock.elapsedRealtime(), threshold, sensitivity)
-                runOnUiThread { if (going) visualization?.show(reading) }
-            }
-            return result.takeIf { going && offset == it.size }
+        fun block(): FloatArray? = reader.block({ going }) { samples ->
+            val display = SoundRateAdapter.forDisplay(samples)
+            val reading = dsp.analyze(display, display.size, SystemClock.elapsedRealtime(), threshold, sensitivity)
+            runOnUiThread { if (going) visualization?.show(reading) }
         }
     }
 

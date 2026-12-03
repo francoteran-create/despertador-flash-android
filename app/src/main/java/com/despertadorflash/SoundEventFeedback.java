@@ -35,19 +35,30 @@ public final class SoundEventFeedback {
   if(closed||label==null||!SoundAlertPreferences.isEnabled(context,label))return;
   boolean vibrate=vibrateInForeground&&context.getSharedPreferences("aurora",0).getBoolean("monitor_sound_vibration",true);
   boolean flash=context.getSharedPreferences("aurora",0).getBoolean("monitor_sound_flash",false);
-  emit(label,SoundAlertPreferences.category(label),vibrate,flash);
+  emit(label,SoundAlertPreferences.category(label),vibrate,flash,null);
  }
+
+ public enum VibrationStatus { REQUESTED, DISABLED, UNAVAILABLE, BLOCKED, COOLDOWN }
 
  public void onPersonal(String label,boolean vibrate,boolean flash){
-  emit(label,SoundAlertPreferences.category(label),vibrate,flash);
+  onPersonal(label,vibrate,flash,null);
  }
 
- private void emit(String label,String group,boolean vibrate,boolean flashEnabled){
+ public void onPersonal(String label,boolean vibrate,boolean flash,java.util.function.Consumer<VibrationStatus> report){
+  emit(label,SoundAlertPreferences.category(label),vibrate,flash,report);
+ }
+
+ private void emit(String label,String group,boolean vibrate,boolean flashEnabled,
+                   java.util.function.Consumer<VibrationStatus> report){
+  if(!vibrate && report!=null)report.accept(VibrationStatus.DISABLED);
   if(!vibrate&&!flashEnabled)return;
   handler.post(()->{
    if(closed)return;
    long now=SystemClock.elapsedRealtime();
-   if(!policy.allowEvent(now))return;
+   if(!policy.allowEvent(now)){
+    if(vibrate && report!=null)report.accept(VibrationStatus.COOLDOWN);
+    return;
+   }
    if(vibrate){
     Vibrator vibrator=(Vibrator)context.getSystemService(Context.VIBRATOR_SERVICE);
     if(vibrator!=null&&vibrator.hasVibrator()){
@@ -57,8 +68,11 @@ public final class SoundEventFeedback {
        VibrationEffect.createWaveform(pattern,-1));
       else vibrator.vibrate(pattern,-1);
       if(vibrationObserver!=null)vibrationObserver.accept(SystemClock.elapsedRealtime());
-     }catch(SecurityException ignored){}
-    }
+      if(report!=null)report.accept(VibrationStatus.REQUESTED);
+     }catch(SecurityException ignored){
+      if(report!=null)report.accept(VibrationStatus.BLOCKED);
+     }
+    }else if(report!=null)report.accept(VibrationStatus.UNAVAILABLE);
    }
    if(!flashEnabled)return;
    if(Build.VERSION.SDK_INT<23){

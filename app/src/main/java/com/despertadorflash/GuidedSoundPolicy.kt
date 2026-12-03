@@ -2,7 +2,7 @@ package com.despertadorflash
 
 import kotlin.math.sqrt
 
-internal data class GuidedExample(val spectrum: FloatArray, val embedding: FloatArray)
+internal data class GuidedExample(val spectrum: FloatArray, val embedding: FloatArray, val attack: FloatArray? = null)
 
 internal object GuidedSoundPolicy {
     const val examplesRequired = 3

@@ -83,17 +83,19 @@ internal class PersonalSignPackage : SignLanguagePackage {
     override fun predict(windows: List<List<SignFrame>>): SignPrediction {
         val eligible = templates.filterValues { it.size >= samplesRequired }
         if (eligible.isEmpty()) return SignPrediction(null)
-        val candidates = windows.map(::usableTrack)
-            .filter { sampleIssue(it, it) == null }
+        val candidates = windows.flatMap(::validTracks)
+            .filter { it.isNotEmpty() }
             .map { centered(resample(it)) }
         if (candidates.isEmpty()) return SignPrediction(null)
         val windowsWithMovement = candidates.map { it to movement(it) }
         val ranking = eligible.map { (label, variants) ->
             val references = variants.map(::centered).map { it to movement(it) }
-            // With more than one example, require agreement from two.
+            // Compare compatible examples, including when a profile contains both poses and movements.
             label to windowsWithMovement.minOf { (window, observed) ->
-                references.map { (reference, example) -> distance(window, reference, observed, example) }
-                    .sorted()[minOf(1, references.lastIndex)]
+                val distances = references.mapNotNull { (reference, example) ->
+                    distance(window, reference, observed, example).takeIf(Float::isFinite)
+                }.sorted()
+                distances.getOrNull(minOf(1, distances.lastIndex)) ?: Float.POSITIVE_INFINITY
             }
         }.sortedBy { it.second }
         val best = ranking.first()
@@ -132,7 +134,7 @@ internal class PersonalSignPackage : SignLanguagePackage {
             }
         }
 
-        private fun usableTrack(frames: List<SignFrame>): List<SignFrame> {
+        private fun validTracks(frames: List<SignFrame>): List<List<SignFrame>> {
             val groups = mutableListOf<MutableList<SignFrame>>()
             for (frame in frames) {
                 if (frame.left == null && frame.right == null) continue
@@ -140,16 +142,20 @@ internal class PersonalSignPackage : SignLanguagePackage {
                 if (last == null || frame.time - last.time > 450) groups.add(mutableListOf(frame))
                 else if (frame.time > last.time) groups.last().add(frame)
             }
-            return groups.maxWithOrNull(compareBy<List<SignFrame>> { it.last().time - it.first().time }
-                .thenBy { it.size }).orEmpty()
+            return groups
+        }
+
+        private fun usableTrack(frames: List<SignFrame>): List<SignFrame> {
+            val groups = validTracks(frames)
+            // Keep interruptions out of DTW. Prefer the segment that shows the most usable motion.
+            return groups.maxWithOrNull(compareBy<List<SignFrame>> { movement(centered(it)) >= .08f }
+                .thenBy { it.size }.thenBy { it.last().time - it.first().time }).orEmpty()
         }
 
         fun sampleIssue(frames: List<SignFrame>, visible: List<SignFrame> = usableTrack(frames)): SignSampleResult? {
             if (frames.isEmpty()) return SignSampleResult.CAMERA_NOT_READY
             if (visible.isEmpty()) return if (frames.any { it.detectedHands > 0 }) SignSampleResult.HAND_OUT_OF_FRAME
                 else SignSampleResult.NO_HANDS
-            if (visible.size == 1 && frames.count { it.left != null || it.right != null } > 1)
-                return SignSampleResult.INTERRUPTED_TRACKING
             return null
         }
 
@@ -166,13 +172,11 @@ internal class PersonalSignPackage : SignLanguagePackage {
 
         private fun distance(first: List<SignFrame>, second: List<SignFrame>,
                              observedMovement: Float, exampleMovement: Float): Float {
-            if (exampleMovement > .15f && observedMovement < exampleMovement * .40f)
-                return Float.POSITIVE_INFINITY
-            if (exampleMovement < .08f && observedMovement > .22f)
-                return Float.POSITIVE_INFINITY
-            if (exampleMovement < .08f && observedMovement < .08f) {
-                return frameCost(first[steps / 2], second[steps / 2])
+            if (exampleMovement < .08f) {
+                return if (observedMovement <= .13f) frameCost(first[steps / 2], second[steps / 2])
+                    else Float.POSITIVE_INFINITY
             }
+            if (observedMovement < maxOf(.06f, exampleMovement * .40f)) return Float.POSITIVE_INFINITY
             var previous = FloatArray(steps + 1) { Float.POSITIVE_INFINITY }
             previous[0] = 0f
             for (i in 1..steps) {
@@ -254,6 +258,8 @@ internal enum class SignSampleResult {
     SAVED, STAGED, CAMERA_NOT_READY, NO_HANDS, HAND_OUT_OF_FRAME, INTERRUPTED_TRACKING, TOO_BRIEF,
     TOO_FEW_FRAMES, VOCABULARY_FULL, STORAGE_FAILURE
 }
+internal enum class SignSaveResult { NO_SAMPLE, STORAGE_FAILURE, READBACK_FAILURE, NEEDS_PRACTICE, VERIFIED }
+internal data class SignCaptureReport(val total: Int, val valid: Int)
 internal enum class SignTrackingMode { HANDS, BODY, COMBINED }
 internal enum class SignSamplePhase { PREPARE, RECORD }
 
@@ -319,15 +325,27 @@ internal class SignSession(
         return true
     }
 
-    @Synchronized fun savePending(label: String): Boolean {
+    @Synchronized fun savePending(label: String): Boolean =
+        saveAndVerify(label) in setOf(SignSaveResult.READBACK_FAILURE, SignSaveResult.NEEDS_PRACTICE, SignSaveResult.VERIFIED)
+
+    @Synchronized fun saveAndVerify(label: String): SignSaveResult {
         val staged = pending.snapshot()
-        val added = staged[label] ?: return false
-        if (!canTeach(label)) return false
+        val added = staged[label] ?: return SignSaveResult.NO_SAMPLE
+        if (!canTeach(label)) return SignSaveResult.STORAGE_FAILURE
         val combined = (dictionary.examples[label].orEmpty() + added).takeLast(PersonalSignPackage.maxSamples)
-        if (combined.size < PersonalSignPackage.samplesRequired ||
-            !commit(dictionary.copy(examples = dictionary.examples + (label to combined)))) return false
+        if (!commit(dictionary.copy(examples = dictionary.examples + (label to combined)))) return SignSaveResult.STORAGE_FAILURE
         pending.restore(staged - label)
-        return true
+        val restored = try { store?.load() ?: dictionary } catch (_: Exception) { return SignSaveResult.READBACK_FAILURE }
+        val entries = restored.examples[label] ?: return SignSaveResult.READBACK_FAILURE
+        if (entries.size != combined.size) return SignSaveResult.READBACK_FAILURE
+        val verifier = PersonalSignPackage().apply { restore(restored.examples) }
+        return if (added.all { verifier.identify(listOf(it)) == label }) SignSaveResult.VERIFIED
+            else SignSaveResult.NEEDS_PRACTICE
+    }
+
+    @Synchronized fun captureReport(): SignCaptureReport {
+        val frames = sample?.frames.orEmpty()
+        return SignCaptureReport(frames.size, frames.count(SignFrame::hasHands))
     }
 
     @Synchronized fun deleteSample(label: String, index: Int): Boolean {

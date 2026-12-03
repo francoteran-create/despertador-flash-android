@@ -38,6 +38,15 @@ class SignTranslatorTest {
         compose.onNodeWithText("GRABAR SEÑA").assertDoesNotExist()
     }
 
+    @Test fun teachingCanCheckTheHandDetectorWithoutEnteringAMeaning() {
+        compose.onNodeWithText("ENSEÑAR UNA SEÑA").performScrollTo().performClick()
+        compose.onNodeWithText("GRABAR SEÑA").assertIsNotEnabled()
+        compose.onNodeWithText("PROBAR CÁMARA Y MANOS").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("DIAGNÓSTICO DE SEÑAS").performScrollTo().performClick()
+        compose.onNodeWithText("Cámara y detector: cerrados").performScrollTo().assertExists()
+        compose.onNodeWithText("Grabación: 0 cuadros válidos de 0.", substring = true).performScrollTo().assertExists()
+    }
+
     @Test fun sharingAsksForConfirmationAndFullTextKeepsTheWarning() {
         compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("Hola")
         compose.onNodeWithText("Compartir").performScrollTo().performClick()

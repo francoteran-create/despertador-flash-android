@@ -122,7 +122,8 @@ internal object PersonalSoundFeatures {
 
     fun match(sample: FloatArray, candidates: Map<String, List<FloatArray>>): String? = rank(sample, candidates)?.first
 
-    fun rank(sample: FloatArray, candidates: Map<String, List<FloatArray>>): Pair<String, Double>? {
+    fun rank(sample: FloatArray, candidates: Map<String, List<FloatArray>>,
+             sensitivity: Map<String, Int> = emptyMap()): Pair<String, Double>? {
         if (!valid(sample)) return null
         val ranks = candidates.mapNotNull { (name, training) ->
             val usable = training.filter(::valid)
@@ -141,7 +142,7 @@ internal object PersonalSoundFeatures {
         }.sortedByDescending { it.second }
         val first = ranks.firstOrNull() ?: return null
         val threshold = if (candidates[first.first]?.count(::valid) == 1) .97 else .88
-        return first.takeIf { first.second >= threshold && first.second - (ranks.getOrNull(1)?.second ?: 0.0) >= .07 }
+        return first.takeIf { first.second >= threshold - (sensitivity[first.first] ?: 0) * .015 && first.second - (ranks.getOrNull(1)?.second ?: 0.0) >= .07 }
     }
 
     fun valid(features: FloatArray): Boolean =

@@ -1421,8 +1421,7 @@ public final class SenseActivity extends ComponentActivity {
   captureStats.begin(SystemClock.elapsedRealtime());
   final int run=++soundSession;
   final boolean useSpeaker=experimentalSpeaker;
-  final boolean preferVoice=getSharedPreferences("aurora",0).getBoolean("sound_voice_input",false);
-  soundRouteReport="";
+   soundRouteReport="";
   foregroundSoundGate.reset();
   personalDisplay=null;
   beginSoundDisplayTick(run);
@@ -1495,14 +1494,8 @@ public final class SenseActivity extends ComponentActivity {
      if(!soundRunning||soundSession!=run)return;
      if(useSpeaker){
       route=SoundRecordingRoute.openMusicInput(this,SoundRecordingRoute.Source.VOICE_COMMUNICATION,true,16000);
-     }else if(preferVoice){
-      route=SoundRecordingRoute.openMusicInput(this,SoundRecordingRoute.Source.VOICE_RECOGNITION,false,16000);
      }else{
-      try{
-       route=SoundRecordingRoute.openMusicInput(this,SoundRecordingRoute.Source.MIC,false,MusicSpectrum.RATE);
-      }catch(IllegalStateException unavailable){
-       route=SoundRecordingRoute.openMusicInput(this,SoundRecordingRoute.Source.VOICE_RECOGNITION,false,16000);
-      }
+      route=PersonalSoundWindow.INSTANCE.openInput(this);
      }
      localRecord=route.recorder();
      audioRecord=localRecord;

@@ -11,7 +11,9 @@ internal data class LearnedSound(
     val flash: Boolean = false,
     val background: List<FloatArray> = emptyList(),
     val embeddingPositive: List<FloatArray> = emptyList(),
-    val embeddingNegative: List<FloatArray> = emptyList()
+    val embeddingNegative: List<FloatArray> = emptyList(),
+    val attacks: List<FloatArray> = emptyList(),
+    val sensitivity: Int = 0
 )
 
 internal fun defaultSoundVibration(label: String): Boolean {
@@ -42,7 +44,9 @@ internal class PersonalSounds(context: Context) {
                 settings?.optBoolean("flash") == true,
                 readVectors(settings?.optJSONArray("background"), 3, PersonalSoundFeatures.dimensions, PersonalSoundFeatures::valid),
                 readVectors(settings?.optJSONArray("embeddingPositive"), PersonalSoundFeatures.maximumSamples, YamnetDualOutput.embeddingDimensions, SoundEmbeddingProfiles::valid),
-                readVectors(settings?.optJSONArray("embeddingNegative"), 3, YamnetDualOutput.embeddingDimensions, SoundEmbeddingProfiles::valid))
+                readVectors(settings?.optJSONArray("embeddingNegative"), 3, YamnetDualOutput.embeddingDimensions, SoundEmbeddingProfiles::valid),
+                readVectors(settings?.optJSONArray("attacks"), PersonalSoundFeatures.maximumSamples, SoundAttackFingerprint.dimensions, SoundAttackFingerprint::valid),
+                (settings?.optInt("sensitivity") ?: 0).coerceIn(-1, 1))
         }.toList()
         lastSource = source
         cache
@@ -59,7 +63,9 @@ internal class PersonalSounds(context: Context) {
             alerts.put(profile.name, JSONObject().put("vibration", profile.vibration).put("flash", profile.flash)
                 .put("background", encodeVectors(profile.background.take(3)))
                 .put("embeddingPositive", encodeVectors(profile.embeddingPositive.take(PersonalSoundFeatures.maximumSamples)))
-                .put("embeddingNegative", encodeVectors(profile.embeddingNegative.takeLast(3))))
+                .put("embeddingNegative", encodeVectors(profile.embeddingNegative.takeLast(3)))
+                .put("attacks", encodeVectors(profile.attacks.take(PersonalSoundFeatures.maximumSamples)))
+                .put("sensitivity", profile.sensitivity))
         }
         prefs.edit().putString("profiles", profiles.toString()).putString("alerts", alerts.toString()).apply()
         true
@@ -92,20 +98,32 @@ internal class PersonalSoundLive(context: Context) {
     private val spectra = ArrayDeque<Pair<Long, FloatArray>>()
     private val lastAlert = mutableMapOf<String, Long>()
     private var previous: String? = null
+    private var previousPcm = FloatArray(PersonalSoundWindow.blockSize)
+    private val attacks = ArrayDeque<Pair<Long, FloatArray>>()
     private val transients = ArrayDeque<Long>()
     private var previousEmbedding: Pair<Long, String>? = null
+
+    @Volatile var diagnostic = "Esperando características acústicas."
+        private set
 
     @Synchronized fun observe(pcm: FloatArray, timestamp: Long) {
         while (observations.firstOrNull()?.let { timestamp - it.first > 3500 } == true) observations.removeFirst()
         while (spectra.firstOrNull()?.let { timestamp - it.first > 3500 } == true) spectra.removeFirst()
         while (transients.firstOrNull()?.let { timestamp - it > 3500 } == true) transients.removeFirst()
+        while (attacks.firstOrNull()?.let { timestamp - it.first > 3500 } == true) attacks.removeFirst()
         if (SoundTransient.present(pcm)) transients.addLast(timestamp)
         val learned = profiles.read()
         if (learned.isEmpty()) { previous = null; return }
+        if (learned.any { it.attacks.isNotEmpty() }) {
+            val attack = SoundAttackFingerprint.extract(PersonalSoundWindow.waveform(previousPcm, pcm))
+            if (attack != null) attacks.addLast(timestamp to attack)
+            pcm.copyInto(previousPcm)
+        }
         val match = PersonalSoundFeatures.extract(pcm)?.let { sample ->
             spectra.addLast(timestamp to sample)
-            PersonalSoundFeatures.rank(sample, learned.filterNot { GuidedSoundPolicy.isBackground(sample, it.background) }
-                .associate { it.name to it.samples })
+            val eligible = learned.filterNot { GuidedSoundPolicy.isBackground(sample, it.background) }
+            PersonalSoundFeatures.rank(sample, eligible.associate { it.name to it.samples },
+                eligible.associate { it.name to it.sensitivity })
         }
         if (match != null && (previous == match.first || match.second >= .985)) {
             val profile = learned.first { it.name == match.first }
@@ -117,17 +135,29 @@ internal class PersonalSoundLive(context: Context) {
     @Synchronized fun forWindow(timestamp: Long, embedding: FloatArray?): PersonalSoundHit? {
         if (timestamp < 0) return null
         val legacy = observations.lastOrNull { it.first in timestamp..(timestamp + 975) }?.second
-        if (embedding == null) {
-            previousEmbedding = null
-            return legacy
-        }
         val inWindow = spectra.filter { (at, _) -> at < timestamp + 975 && at + 500 > timestamp }.map { it.second }
-        val match = SoundEmbeddingProfiles.match(embedding, inWindow, profiles.read())
+        val learned = profiles.read()
+        val match = embedding?.let { SoundEmbeddingProfiles.match(it, inWindow, learned) }
         val previousMatch = previousEmbedding
         previousEmbedding = match?.let { timestamp to it.sound.name }
-        if (match != null && ((match.score >= 90 && hasTransient(timestamp)) ||
-            (previousMatch?.second == match.sound.name && timestamp - previousMatch.first in 300L..1000L))) return match
-        return match?.copy(confirmed = false) ?: legacy?.takeIf { it.sound.embeddingPositive.isEmpty() }
+        val temporal = legacy?.let { hit ->
+            attacks.asSequence().filter { (at, _) -> at < timestamp + 975 && at + 500 > timestamp }
+                .flatMap { (_, value) -> hit.sound.attacks.asSequence().map { SoundAttackFingerprint.similarity(value, it) } }
+                .maxOrNull()
+        }
+        val agreement = match != null && (previousMatch?.second == match.sound.name &&
+            timestamp - previousMatch.first in 300L..1000L)
+        val sameProfile = match != null && match.sound.name == legacy?.sound?.name
+        val onset = hasTransient(timestamp)
+        diagnostic = "Espectro: ${inWindow.size} bloque(s) · YAMNet: " +
+            (if (embedding == null) "sin embedding" else match?.let { "${it.score}%" } ?: "sin coincidencia") +
+            " · Transitorio: ${if (onset) "sí" else "no"} · Huella: " +
+            (temporal?.let { "${(it * 100).toInt()}%" } ?: "sin comparación")
+        if (match != null && (agreement || (onset && match.score >= 90 - match.sound.sensitivity * 2) ||
+                (sameProfile && temporal != null && temporal >= .92))) return match
+        if (embedding == null || legacy?.sound?.embeddingPositive?.isEmpty() == true) return legacy
+        // An acoustic-only fallback is shown as a hypothesis whenever the neural path is available.
+        return (match ?: legacy?.takeIf { temporal != null && temporal >= .92 })?.copy(confirmed = false)
     }
 
     @Synchronized fun hasTransient(timestamp: Long): Boolean =
@@ -137,6 +167,8 @@ internal class PersonalSoundLive(context: Context) {
         transients.clear()
         observations.clear()
         spectra.clear()
+        attacks.clear()
+        previousPcm.fill(0f)
         previous = null
         previousEmbedding = null
     }
