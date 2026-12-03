@@ -371,7 +371,7 @@ class SignTranslatorActivity : ComponentActivity() {
             storeDiagnostic = when (result) {
                 SignSaveResult.NO_SAMPLE -> "No hay una muestra lista para guardar."
                 SignSaveResult.STORAGE_FAILURE -> "Falló la escritura local. La muestra sigue lista para reintentar."
-                SignSaveResult.READBACK_FAILURE -> "La escritura terminó, pero falló la lectura de comprobación. Revisá el diccionario."
+                SignSaveResult.READBACK_FAILURE -> "Falló la lectura de comprobación. La muestra sigue lista para reintentar."
                 SignSaveResult.NEEDS_PRACTICE -> "Guardada y recuperada. La comparación fue ambigua. Tocá PROBAR SEÑA."
                 SignSaveResult.VERIFIED -> "Guardada, recuperada y reconocida en la comprobación local. Tocá PROBAR SEÑA para una nueva captura."
             }

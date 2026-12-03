@@ -146,23 +146,28 @@ class SignRecognitionTest {
         session.update(run, sample().first())
         assertEquals(SignSampleResult.STAGED, session.finishManualSample())
         assertEquals(SignSaveResult.READBACK_FAILURE, session.saveAndVerify("Hola"))
+        assertEquals(1, session.pendingCount("Hola"))
+        assertTrue(session.labels().isEmpty())
     }
 
     @Test fun firstManualExamplePersistsAndIsRecognizedAfterReload() {
         val store = object : SignDictionaryStore {
-            var value = SignDictionary()
-            override fun load() = value
-            override fun save(dictionary: SignDictionary) { value = dictionary }
+            var bytes = ByteArray(0)
+            override fun load() = if (bytes.isEmpty()) SignDictionary() else SignDictionaryCodec.read(bytes.inputStream())
+            override fun save(dictionary: SignDictionary) {
+                bytes = java.io.ByteArrayOutputStream().apply { SignDictionaryCodec.write(this, dictionary) }.toByteArray()
+            }
         }
         val session = SignSession(store = store)
         val run = session.resetSignal()
         assertTrue(session.teach("Hola", staged = true, manual = true))
-        sample().forEach { session.update(run, it) }
+        val frames = sample().map { frame -> frame.copy(left = frame.left?.copyOf(62)) }
+        frames.forEach { session.update(run, it) }
         assertEquals(SignSampleResult.STAGED, session.finishManualSample())
-        assertTrue(session.savePending("Hola"))
+        assertEquals(SignSaveResult.VERIFIED, session.saveAndVerify("Hola"))
         val restored = SignSession(store = store)
         assertEquals(mapOf("Hola" to 1), restored.labels())
-        assertEquals("Hola", restored.packages.first().identify(listOf(sample())))
+        assertEquals("Hola", restored.packages.first().identify(listOf(frames)))
     }
 
     @Test fun stagedSamplesCanBeRetakenAndOnlyPersistAfterExplicitSave() {

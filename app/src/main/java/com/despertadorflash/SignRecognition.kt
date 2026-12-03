@@ -326,22 +326,35 @@ internal class SignSession(
     }
 
     @Synchronized fun savePending(label: String): Boolean =
-        saveAndVerify(label) in setOf(SignSaveResult.READBACK_FAILURE, SignSaveResult.NEEDS_PRACTICE, SignSaveResult.VERIFIED)
+        saveAndVerify(label) in setOf(SignSaveResult.NEEDS_PRACTICE, SignSaveResult.VERIFIED)
 
     @Synchronized fun saveAndVerify(label: String): SignSaveResult {
         val staged = pending.snapshot()
         val added = staged[label] ?: return SignSaveResult.NO_SAMPLE
         if (!canTeach(label)) return SignSaveResult.STORAGE_FAILURE
-        val combined = (dictionary.examples[label].orEmpty() + added).takeLast(PersonalSignPackage.maxSamples)
-        if (!commit(dictionary.copy(examples = dictionary.examples + (label to combined)))) return SignSaveResult.STORAGE_FAILURE
+        val before = dictionary
+        val combined = (before.examples[label].orEmpty() + added).takeLast(PersonalSignPackage.maxSamples)
+        if (!commit(before.copy(examples = before.examples + (label to combined)))) return SignSaveResult.STORAGE_FAILURE
+        val restored = runCatching { store?.load() ?: dictionary }.getOrNull()
+        val entries = restored?.examples?.get(label)
+        if (restored == null || entries == null || !sameSamples(combined, entries)) {
+            dictionary = before
+            personal.restore(before.examples)
+            return SignSaveResult.READBACK_FAILURE
+        }
         pending.restore(staged - label)
-        val restored = try { store?.load() ?: dictionary } catch (_: Exception) { return SignSaveResult.READBACK_FAILURE }
-        val entries = restored.examples[label] ?: return SignSaveResult.READBACK_FAILURE
-        if (entries.size != combined.size) return SignSaveResult.READBACK_FAILURE
         val verifier = PersonalSignPackage().apply { restore(restored.examples) }
         return if (added.all { verifier.identify(listOf(it)) == label }) SignSaveResult.VERIFIED
             else SignSaveResult.NEEDS_PRACTICE
     }
+
+    private fun sameSamples(expected: List<List<SignFrame>>, read: List<List<SignFrame>>): Boolean =
+        expected.size == read.size && expected.zip(read).all { (first, second) ->
+            first.size == second.size && first.zip(second).all { (one, two) ->
+                one.left.contentEquals(two.left) && one.right.contentEquals(two.right) &&
+                    one.expression.contentEquals(two.expression)
+            }
+        }
 
     @Synchronized fun captureReport(): SignCaptureReport {
         val frames = sample?.frames.orEmpty()
