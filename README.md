@@ -9,6 +9,10 @@ certificados de seguridad ni servicios de emergencia.
 
 [Avatar personal inteligente](docs/plan-avatar-personal.md) reúne el retiro del piloto, la revisión de los nombres del catálogo y la evaluación de un prototipo offline para crear avatares desde el perfil. El desarrollo experimental avanza por separado de la publicación comercial.
 
+## AURORA 4.58 SLIM
+
+El icono GESTO del inicio usa las acciones habilitadas en CONTROL GESTUAL. La captura visible termina al ejecutar una acción. Los 32 avatares conservan el arte y migran las selecciones existentes a sus nuevos nombres. El ZIP ARM64 incluye el MASTER y la comparativa de tamaño. [Notas de la beta](docs/master-slim-4.58.md)
+
 ## AURORA 4.43 · Señas experimentales offline
 
 El Traductor de señas ofrece cámara, puntos de manos y cuerpo, y reconocimiento temporal entrenado por la propia persona. La beta incluye un modo personal para enseñar señas y letras. Los paquetes de lenguas y la traducción de frases requieren modelos y derechos adicionales. El texto se puede editar, leer con voz offline, copiar o compartir con confirmación. La auditoría de modelos y datos está en [Señas 4.43](docs/senas-4.43.md).

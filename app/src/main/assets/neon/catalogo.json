@@ -1,11 +1,10 @@
 [
   {
-    "id": "mujeres_mujer_original",
+    "id": "avatar_prisma",
     "grupo": "mujeres",
     "genero": "mujer",
-    "archivo": "avatares/mujeres_mujer_original.webp",
-    "nombre": "Mujer original",
-    "original": "01_Mujeres/01_Mujer_original.png",
+    "archivo": "avatares/avatar_prisma.webp",
+    "nombre": "Prisma",
     "recorte_px": [
       133,
       448,
@@ -18,15 +17,15 @@
     "ancho_recorte_original": 671,
     "alto_recorte_original": 845,
     "ancho_contenido": 1072,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "c19c7784da5e8b56d7a30c5ced553af0fe71addf5223587370bfae5b0e77d3cf"
   },
   {
-    "id": "mujeres_mujer_curvilinea_variante",
+    "id": "avatar_orbita",
     "grupo": "mujeres",
     "genero": "mujer",
-    "archivo": "avatares/mujeres_mujer_curvilinea_variante.webp",
-    "nombre": "Mujer curvilinea variante",
-    "original": "01_Mujeres/02_Mujer_curvilinea_variante.png",
+    "archivo": "avatares/avatar_orbita.webp",
+    "nombre": "Órbita",
     "recorte_px": [
       133,
       448,
@@ -39,15 +38,15 @@
     "ancho_recorte_original": 671,
     "alto_recorte_original": 845,
     "ancho_contenido": 1072,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "3a5c2af0c56391995973e7b9e2c131978d753592a2c2316116c8851b0bc0a553"
   },
   {
-    "id": "mujeres_mujer_curvilinea",
+    "id": "avatar_centella",
     "grupo": "mujeres",
     "genero": "mujer",
-    "archivo": "avatares/mujeres_mujer_curvilinea.webp",
-    "nombre": "Mujer curvilinea",
-    "original": "01_Mujeres/03_Mujer_curvilinea.png",
+    "archivo": "avatares/avatar_centella.webp",
+    "nombre": "Centella",
     "recorte_px": [
       266,
       346,
@@ -60,15 +59,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 751,
     "ancho_contenido": 1052,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "976d99161cf36192fcd93dbb18c9371a3de3b772e7b05615264aa4d5e6022628"
   },
   {
-    "id": "mujeres_mujer_negra_afro",
+    "id": "avatar_lumina",
     "grupo": "mujeres",
     "genero": "mujer",
-    "archivo": "avatares/mujeres_mujer_negra_afro.webp",
-    "nombre": "Mujer negra afro",
-    "original": "01_Mujeres/04_Mujer_negra_afro.png",
+    "archivo": "avatares/avatar_lumina.webp",
+    "nombre": "Lúmina",
     "recorte_px": [
       266,
       346,
@@ -81,15 +80,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 751,
     "ancho_contenido": 1052,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "9850fbfda16874ec601a6d364fd4ec944ccb38382ca62b0654a7cf3f697f3a19"
   },
   {
-    "id": "mujeres_mujer_negra_afro_variante",
+    "id": "avatar_auriga",
     "grupo": "mujeres",
     "genero": "mujer",
-    "archivo": "avatares/mujeres_mujer_negra_afro_variante.webp",
-    "nombre": "Mujer negra afro variante",
-    "original": "01_Mujeres/05_Mujer_negra_afro_variante.png",
+    "archivo": "avatares/avatar_auriga.webp",
+    "nombre": "Auriga",
     "recorte_px": [
       266,
       350,
@@ -102,15 +101,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 743,
     "ancho_contenido": 1063,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "49c864991e599ffd095bce5b47058e781603fcdb5579d0155f3f3eb2ded9023c"
   },
   {
-    "id": "mujeres_mujer_negra_delgada_trenzas",
+    "id": "avatar_caliope",
     "grupo": "mujeres",
     "genero": "mujer",
-    "archivo": "avatares/mujeres_mujer_negra_delgada_trenzas.webp",
-    "nombre": "Mujer negra delgada trenzas",
-    "original": "01_Mujeres/06_Mujer_negra_delgada_trenzas.png",
+    "archivo": "avatares/avatar_caliope.webp",
+    "nombre": "Calíope",
     "recorte_px": [
       266,
       346,
@@ -123,15 +122,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "0103406c1207c0abdad594a2cc5b3ebb24d47861fa372169c8b7946f97a5edc3"
   },
   {
-    "id": "hombres_hombre_audifono_pequeno",
+    "id": "avatar_vector",
     "grupo": "hombres",
     "genero": "hombre",
-    "archivo": "avatares/hombres_hombre_audifono_pequeno.webp",
-    "nombre": "Hombre audifono pequeno",
-    "original": "02_Hombres/01_Hombre_audifono_pequeno.png",
+    "archivo": "avatares/avatar_vector.webp",
+    "nombre": "Vector",
     "recorte_px": [
       266,
       346,
@@ -144,15 +143,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "10c720e1eae92bafeedb63f411f46e0fe302d729efc30dc6c06f0dcf3e1e3b6e"
   },
   {
-    "id": "hombres_hombre_audifono_variante",
+    "id": "avatar_zenit",
     "grupo": "hombres",
     "genero": "hombre",
-    "archivo": "avatares/hombres_hombre_audifono_variante.webp",
-    "nombre": "Hombre audifono variante",
-    "original": "02_Hombres/02_Hombre_audifono_variante.png",
+    "archivo": "avatares/avatar_zenit.webp",
+    "nombre": "Zenit",
     "recorte_px": [
       266,
       346,
@@ -165,15 +164,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "83005505e6224f97581d25c677ae092a7afbe5545768b17efe0278933e582dab"
   },
   {
-    "id": "hombres_hombre_gordito",
+    "id": "avatar_nexo",
     "grupo": "hombres",
     "genero": "hombre",
-    "archivo": "avatares/hombres_hombre_gordito.webp",
-    "nombre": "Hombre gordito",
-    "original": "02_Hombres/03_Hombre_gordito.png",
+    "archivo": "avatares/avatar_nexo.webp",
+    "nombre": "Nexo",
     "recorte_px": [
       102,
       413,
@@ -186,15 +185,15 @@
     "ancho_recorte_original": 741,
     "alto_recorte_original": 890,
     "ancho_contenido": 1080,
-    "alto_contenido": 1297
+    "alto_contenido": 1297,
+    "legacy_id_sha256": "aaa6414c80a746f20a9e12aef80752ed7fd6d1af1f18fb6ecfa99396f990614c"
   },
   {
-    "id": "hombres_hombre_negro_delgado",
+    "id": "avatar_faro",
     "grupo": "hombres",
     "genero": "hombre",
-    "archivo": "avatares/hombres_hombre_negro_delgado.webp",
-    "nombre": "Hombre negro delgado",
-    "original": "02_Hombres/04_Hombre_negro_delgado.png",
+    "archivo": "avatares/avatar_faro.webp",
+    "nombre": "Faro",
     "recorte_px": [
       102,
       413,
@@ -207,15 +206,15 @@
     "ancho_recorte_original": 741,
     "alto_recorte_original": 890,
     "ancho_contenido": 1080,
-    "alto_contenido": 1297
+    "alto_contenido": 1297,
+    "legacy_id_sha256": "fda94fbe7c308d6db4fec9a6ea36dda0a46e59c6ffec795c9e5bf3535de1c4fa"
   },
   {
-    "id": "hombres_hombre_negro_barba_larga",
+    "id": "avatar_quasar",
     "grupo": "hombres",
     "genero": "hombre",
-    "archivo": "avatares/hombres_hombre_negro_barba_larga.webp",
-    "nombre": "Hombre negro barba larga",
-    "original": "02_Hombres/05_Hombre_negro_barba_larga.png",
+    "archivo": "avatares/avatar_quasar.webp",
+    "nombre": "Quásar",
     "recorte_px": [
       266,
       346,
@@ -228,15 +227,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "e8aaca3c9f71ff839b8016af16ce1e0b2b6be8d6dcc70a1841c07ae78e39943b"
   },
   {
-    "id": "ninos_nino_gorra",
+    "id": "avatar_pulso",
     "grupo": "ninos",
     "genero": "hombre",
-    "archivo": "avatares/ninos_nino_gorra.webp",
-    "nombre": "Nino gorra",
-    "original": "03_Ninos/01_Nino_gorra.png",
+    "archivo": "avatares/avatar_pulso.webp",
+    "nombre": "Pulso",
     "recorte_px": [
       266,
       346,
@@ -249,15 +248,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "72a22e0f6369201f2f848b35fb8a640fbcc9eb5dd73cbcb43c7da674d1543094"
   },
   {
-    "id": "ninos_nino_gordito",
+    "id": "avatar_terral",
     "grupo": "ninos",
     "genero": "hombre",
-    "archivo": "avatares/ninos_nino_gordito.webp",
-    "nombre": "Nino gordito",
-    "original": "03_Ninos/02_Nino_gordito.png",
+    "archivo": "avatares/avatar_terral.webp",
+    "nombre": "Terral",
     "recorte_px": [
       102,
       418,
@@ -270,15 +269,15 @@
     "ancho_recorte_original": 741,
     "alto_recorte_original": 885,
     "ancho_contenido": 1080,
-    "alto_contenido": 1290
+    "alto_contenido": 1290,
+    "legacy_id_sha256": "0b44e8c8042e19d8642438ddb49b28a74da7a3c5af0b224ea7f1bf786318a6d0"
   },
   {
-    "id": "ninos_nino_negro_gordito",
+    "id": "avatar_vertice",
     "grupo": "ninos",
     "genero": "hombre",
-    "archivo": "avatares/ninos_nino_negro_gordito.webp",
-    "nombre": "Nino negro gordito",
-    "original": "03_Ninos/03_Nino_negro_gordito.png",
+    "archivo": "avatares/avatar_vertice.webp",
+    "nombre": "Vértice",
     "recorte_px": [
       102,
       418,
@@ -291,15 +290,15 @@
     "ancho_recorte_original": 741,
     "alto_recorte_original": 885,
     "ancho_contenido": 1080,
-    "alto_contenido": 1290
+    "alto_contenido": 1290,
+    "legacy_id_sha256": "afbff1a59a1b83153fd5292d70b6706d14d48b72dbe414bef8cb20f0d426f4bb"
   },
   {
-    "id": "ninas_nina_dos_monos",
+    "id": "avatar_relampago",
     "grupo": "ninas",
     "genero": "mujer",
-    "archivo": "avatares/ninas_nina_dos_monos.webp",
-    "nombre": "Nina dos monos",
-    "original": "04_Ninas/01_Nina_dos_monos.png",
+    "archivo": "avatares/avatar_relampago.webp",
+    "nombre": "Relámpago",
     "recorte_px": [
       266,
       346,
@@ -312,15 +311,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "8ac2f2b3f733ea6e3377ec1b89d59eaa312734e99e7d7db743a4de24a4b44cad"
   },
   {
-    "id": "ninas_nina_gordita",
+    "id": "avatar_nimbo",
     "grupo": "ninas",
     "genero": "mujer",
-    "archivo": "avatares/ninas_nina_gordita.webp",
-    "nombre": "Nina gordita",
-    "original": "04_Ninas/02_Nina_gordita.png",
+    "archivo": "avatares/avatar_nimbo.webp",
+    "nombre": "Nimbo",
     "recorte_px": [
       266,
       346,
@@ -333,15 +332,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "89fc7631bbd1ac27a755291444c5cdb8aa18c6f7aa998b9fc6f528ad8fb50d35"
   },
   {
-    "id": "ninas_nina_negra_delgada_variante",
+    "id": "avatar_cobalto",
     "grupo": "ninas",
     "genero": "mujer",
-    "archivo": "avatares/ninas_nina_negra_delgada_variante.webp",
-    "nombre": "Nina negra delgada variante",
-    "original": "04_Ninas/03_Nina_negra_delgada_variante.png",
+    "archivo": "avatares/avatar_cobalto.webp",
+    "nombre": "Cobalto",
     "recorte_px": [
       266,
       346,
@@ -354,15 +353,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "3cdd5d25d82a96cb0efc3450836f4845001267aa34cbbcfc44513a44e4cb83f3"
   },
   {
-    "id": "ninas_nina_negra_gordita_variante",
+    "id": "avatar_eclipse",
     "grupo": "ninas",
     "genero": "mujer",
-    "archivo": "avatares/ninas_nina_negra_gordita_variante.webp",
-    "nombre": "Nina negra gordita variante",
-    "original": "04_Ninas/04_Nina_negra_gordita_variante.png",
+    "archivo": "avatares/avatar_eclipse.webp",
+    "nombre": "Eclipse",
     "recorte_px": [
       266,
       346,
@@ -375,15 +374,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "02e006553892c02d8d13663a5987e1ee3de9342985918b689c7ef54e204628e8"
   },
   {
-    "id": "ninas_nina_negra_violeta",
+    "id": "avatar_bruma",
     "grupo": "ninas",
     "genero": "mujer",
-    "archivo": "avatares/ninas_nina_negra_violeta.webp",
-    "nombre": "Nina negra violeta",
-    "original": "04_Ninas/05_Nina_negra_violeta.png",
+    "archivo": "avatares/avatar_bruma.webp",
+    "nombre": "Bruma",
     "recorte_px": [
       266,
       346,
@@ -396,15 +395,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "c5fdaf698945104de775eb43fec1c67b2cb6242c19d88654ad58776726d308a0"
   },
   {
-    "id": "ninas_nina_negra_gordita_rosa",
+    "id": "avatar_titan",
     "grupo": "ninas",
     "genero": "mujer",
-    "archivo": "avatares/ninas_nina_negra_gordita_rosa.webp",
-    "nombre": "Nina negra gordita rosa",
-    "original": "04_Ninas/06_Nina_negra_gordita_rosa.png",
+    "archivo": "avatares/avatar_titan.webp",
+    "nombre": "Titán",
     "recorte_px": [
       266,
       346,
@@ -417,15 +416,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "6deb2038e4760d296af385c1144dd1ca4e6589b15a7582dc4f3044f4c5360c62"
   },
   {
-    "id": "animales_chimpance",
+    "id": "avatar_arista",
     "grupo": "animales",
     "genero": "hombre",
-    "archivo": "avatares/animales_chimpance.webp",
-    "nombre": "Chimpance",
-    "original": "05_Animales/01_Chimpance.png",
+    "archivo": "avatares/avatar_arista.webp",
+    "nombre": "Arista",
     "recorte_px": [
       266,
       346,
@@ -438,15 +437,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "6d5485e90cc81a89e987b5cf2c4ebed09177851e00b8fb339ec74684c2dfde3a"
   },
   {
-    "id": "animales_doberman",
+    "id": "avatar_sideral",
     "grupo": "animales",
     "genero": "hombre",
-    "archivo": "avatares/animales_doberman.webp",
-    "nombre": "Doberman",
-    "original": "05_Animales/02_Doberman.png",
+    "archivo": "avatares/avatar_sideral.webp",
+    "nombre": "Sideral",
     "recorte_px": [
       102,
       413,
@@ -459,15 +458,15 @@
     "ancho_recorte_original": 741,
     "alto_recorte_original": 890,
     "ancho_contenido": 1080,
-    "alto_contenido": 1297
+    "alto_contenido": 1297,
+    "legacy_id_sha256": "723aaf48b6bcd44252fe03febba8d24d4c17435d2af62a8d6d71761664430387"
   },
   {
-    "id": "animales_doberman_variante",
+    "id": "avatar_indigo",
     "grupo": "animales",
     "genero": "hombre",
-    "archivo": "avatares/animales_doberman_variante.webp",
-    "nombre": "Doberman variante",
-    "original": "05_Animales/03_Doberman_variante.png",
+    "archivo": "avatares/avatar_indigo.webp",
+    "nombre": "Índigo",
     "recorte_px": [
       266,
       346,
@@ -480,15 +479,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "7be0d456e766845176f5aec8a6d16fb2504c507f2bf5582f87575697ce749fe1"
   },
   {
-    "id": "animales_gato_gris",
+    "id": "avatar_cometa",
     "grupo": "animales",
     "genero": "hombre",
-    "archivo": "avatares/animales_gato_gris.webp",
-    "nombre": "Gato gris",
-    "original": "05_Animales/04_Gato_gris.png",
+    "archivo": "avatares/avatar_cometa.webp",
+    "nombre": "Cometa",
     "recorte_px": [
       266,
       346,
@@ -501,15 +500,15 @@
     "ancho_recorte_original": 585,
     "alto_recorte_original": 747,
     "ancho_contenido": 1057,
-    "alto_contenido": 1350
+    "alto_contenido": 1350,
+    "legacy_id_sha256": "070808b5075056e8413d1025a54b7deec7863b53a7df0a96787432bb4bfd3ded"
   },
   {
-    "id": "animales_chimpance_femenina",
+    "id": "avatar_espectro",
     "grupo": "animales",
     "genero": "mujer",
-    "archivo": "avatares/animales_chimpance_femenina.webp",
-    "nombre": "Chimpance femenina",
-    "original": "05_Animales/05_Chimpance_femenina.png",
+    "archivo": "avatares/avatar_espectro.webp",
+    "nombre": "Espectro",
     "recorte_px": [
       106,
       413,
@@ -522,15 +521,15 @@
     "ancho_recorte_original": 729,
     "alto_recorte_original": 885,
     "ancho_contenido": 1080,
-    "alto_contenido": 1311
+    "alto_contenido": 1311,
+    "legacy_id_sha256": "c797d30b38337ee74122d60fea8e3e9e8ff2af5c4495774e010f2291750128bb"
   },
   {
-    "id": "animales_doberman_femenina",
+    "id": "avatar_nacar",
     "grupo": "animales",
     "genero": "mujer",
-    "archivo": "avatares/animales_doberman_femenina.webp",
-    "nombre": "Doberman femenina",
-    "original": "05_Animales/06_Doberman_femenina.png",
+    "archivo": "avatares/avatar_nacar.webp",
+    "nombre": "Nácar",
     "recorte_px": [
       106,
       413,
@@ -543,15 +542,15 @@
     "ancho_recorte_original": 729,
     "alto_recorte_original": 885,
     "ancho_contenido": 1080,
-    "alto_contenido": 1311
+    "alto_contenido": 1311,
+    "legacy_id_sha256": "86fb90190520294d5b5e2d035f49d1b5cbcb9a0d49ec940cef5b165062d661c8"
   },
   {
-    "id": "animales_gata",
+    "id": "avatar_pixel",
     "grupo": "animales",
     "genero": "mujer",
-    "archivo": "avatares/animales_gata.webp",
-    "nombre": "Gata",
-    "original": "05_Animales/07_Gata.png",
+    "archivo": "avatares/avatar_pixel.webp",
+    "nombre": "Pixel",
     "recorte_px": [
       106,
       403,
@@ -564,15 +563,15 @@
     "ancho_recorte_original": 729,
     "alto_recorte_original": 895,
     "ancho_contenido": 1080,
-    "alto_contenido": 1326
+    "alto_contenido": 1326,
+    "legacy_id_sha256": "c86658d2e9fd8b0eff851624d368665dbded627b7e8648f3d30cdce169ea5656"
   },
   {
-    "id": "animales_cuervo_femenino",
+    "id": "avatar_ambar",
     "grupo": "animales",
     "genero": "mujer",
-    "archivo": "avatares/animales_cuervo_femenino.webp",
-    "nombre": "Cuervo femenino",
-    "original": "05_Animales/08_Cuervo_femenino.png",
+    "archivo": "avatares/avatar_ambar.webp",
+    "nombre": "Ámbar",
     "recorte_px": [
       106,
       413,
@@ -585,15 +584,15 @@
     "ancho_recorte_original": 729,
     "alto_recorte_original": 885,
     "ancho_contenido": 1080,
-    "alto_contenido": 1311
+    "alto_contenido": 1311,
+    "legacy_id_sha256": "bd2bcb2f74f9a7b5317b103b56691593b553989384044f5a4aff3b104787df31"
   },
   {
-    "id": "animales_leona_recorte",
+    "id": "avatar_trebol",
     "grupo": "animales",
     "genero": "mujer",
-    "archivo": "avatares/animales_leona_recorte.webp",
-    "nombre": "Leona recorte",
-    "original": "05_Animales/09_Leona_recorte.png",
+    "archivo": "avatares/avatar_trebol.webp",
+    "nombre": "Trébol",
     "recorte_px": [
       25,
       152,
@@ -606,15 +605,15 @@
     "ancho_recorte_original": 370,
     "alto_recorte_original": 381,
     "ancho_contenido": 1080,
-    "alto_contenido": 1112
+    "alto_contenido": 1112,
+    "legacy_id_sha256": "67249635cd2befb2c4520dfe7ada56b9172b3f8d0f89c8f94cc125cd88da6220"
   },
   {
-    "id": "animales_panda_recorte",
+    "id": "avatar_cenit_azul",
     "grupo": "animales",
     "genero": "mujer",
-    "archivo": "avatares/animales_panda_recorte.webp",
-    "nombre": "Panda recorte",
-    "original": "05_Animales/10_Panda_recorte.png",
+    "archivo": "avatares/avatar_cenit_azul.webp",
+    "nombre": "Cenit Azul",
     "recorte_px": [
       25,
       152,
@@ -627,15 +626,15 @@
     "ancho_recorte_original": 373,
     "alto_recorte_original": 381,
     "ancho_contenido": 1080,
-    "alto_contenido": 1103
+    "alto_contenido": 1103,
+    "legacy_id_sha256": "233e87935330f18b43466024a8804b9eca251b2477d8dfda6d63bd35d7c76985"
   },
   {
-    "id": "animales_zorra_recorte",
+    "id": "avatar_fulgor",
     "grupo": "animales",
     "genero": "mujer",
-    "archivo": "avatares/animales_zorra_recorte.webp",
-    "nombre": "Zorra recorte",
-    "original": "05_Animales/11_Zorra_recorte.png",
+    "archivo": "avatares/avatar_fulgor.webp",
+    "nombre": "Fulgor",
     "recorte_px": [
       25,
       152,
@@ -648,15 +647,15 @@
     "ancho_recorte_original": 370,
     "alto_recorte_original": 381,
     "ancho_contenido": 1080,
-    "alto_contenido": 1112
+    "alto_contenido": 1112,
+    "legacy_id_sha256": "c78f5bd4a99a7b874b9eac4e297ea10a696583b9ee19c13af5d6839b0f24501a"
   },
   {
-    "id": "animales_coneja_recorte",
+    "id": "avatar_nebula",
     "grupo": "animales",
     "genero": "mujer",
-    "archivo": "avatares/animales_coneja_recorte.webp",
-    "nombre": "Coneja recorte",
-    "original": "05_Animales/12_Coneja_recorte.png",
+    "archivo": "avatares/avatar_nebula.webp",
+    "nombre": "Nébula",
     "recorte_px": [
       25,
       152,
@@ -669,6 +668,7 @@
     "ancho_recorte_original": 373,
     "alto_recorte_original": 381,
     "ancho_contenido": 1080,
-    "alto_contenido": 1103
+    "alto_contenido": 1103,
+    "legacy_id_sha256": "f5f6ee643a6ba496a9664719634c88981d5b56614007af82b44bd78d400a66d0"
   }
 ]

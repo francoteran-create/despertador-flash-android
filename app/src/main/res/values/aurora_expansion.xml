@@ -22,10 +22,6 @@
     <string name="assistant_error">No se pudo leer o guardar el historial privado.</string>
     <string name="assistant_clear_history">Borrar historial privado</string>
     <string name="assistant_close">Cerrar</string>
-    <string name="avatar_pilot_title">Piloto de avatares</string>
-    <string name="avatar_pilot_react">Animar %1$s</string>
-    <string name="avatar_pilot_help">Tocá un personaje para ver su reacción. El movimiento sigue la configuración de animaciones de Android.</string>
-    <string name="avatar_pilot_measurements">Fotogramas medidos: %1$d · por encima de 16,7 ms: %2$d</string>
     <string name="assistant_use_action">CONFIRMAR GESTO DE ACCIÓN</string>
     <string name="assistant_run_action">Hacer un gesto de acción</string>
     <string name="assistant_unassigned_detected">La seña reconocida no tiene una acción asignada.</string>
@@ -51,7 +47,4 @@ Quiero continuar con: %3$s</string>
     <string name="assistant_no_pending">No hay consultas pendientes para guardar esa respuesta.</string>
     <string name="assistant_paste_answer">Pegar respuesta</string>
     <string name="assistant_review_send">Usar señas y revisar envío</string>
-    <string name="avatar_pilot_pause">Pausar animación</string>
-    <string name="avatar_pilot_resume">Reanudar animación</string>
-    <string name="avatar_pilot_reset">Reiniciar medición</string>
 </resources>

@@ -8,11 +8,12 @@ tools="${ANDROID_HOME:?Definí ANDROID_HOME}/build-tools/35.0.0"
 badging=$("$tools/aapt" dump badging "$apk")
 grep -F "package: name='com.despertadorflash.beta427'" <<< "$badging"
 brand=$(sed -n 's/^commercialName=//p' config/branding.properties)
-grep -F "application-label:'${brand} 4.57 BETA'" <<< "$badging"
+grep -F "application-label:'${brand} 4.58 BETA'" <<< "$badging"
 grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
 grep -Fx "sdkVersion:'24'" <<< "$badging"
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
 grep -F "com.despertadorflash.beta427.photos" <<< "$manifest"
+if grep -Fq "AvatarPilotActivity" <<< "$manifest"; then exit 1; fi
 permissions=$("$tools/aapt" dump permissions "$apk")
 for permission in INTERNET RECORD_AUDIO VIBRATE CAMERA MODIFY_AUDIO_SETTINGS; do
   grep -F "android.permission.$permission" <<< "$permissions"
@@ -21,7 +22,7 @@ done
 entries=$(unzip -Z1 "$apk")
 grep -Fx "assets/yamnet.tflite" <<< "$entries"
 grep -Fx "assets/sign/holistic_landmarker.task" <<< "$entries"
-grep -Fx "assets/sign/hand_landmarker.task" <<< "$entries"
+grep -Fx "assets/sign/hand_model_prefix.bin" <<< "$entries"
 grep -Fx "assets/sign/packages/ase/model.tflite" <<< "$entries"
 python3 - "$apk" <<'PYVERIFY'
 import hashlib

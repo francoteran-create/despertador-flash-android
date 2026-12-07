@@ -25,6 +25,7 @@ public final class NeonHomeIcon extends View {
  case 7: color(C);c.drawRoundRect(7,10,57,43,7,7,paint);line(15,43,15,54);line(15,54,28,43);color(Y);line(16,21,48,21);line(16,31,40,31);break;
  case 8: color(C);oval(23,7,41,25);arc(13,26,51,59,180,180);line(13,42,13,53);line(51,42,51,53);line(13,53,51,53);break;
  case 9: color(Y);line(9,40,55,40);line(9,40,9,54);line(55,40,55,54);color(C);oval(11,8,25,22);oval(39,8,53,22);arc(7,22,29,42,180,180);arc(35,22,57,42,180,180);break;
+ case 11: {color(C);Path p=new Path();p.moveTo(22,53);p.lineTo(12,34);p.quadTo(10,29,15,29);p.lineTo(23,37);p.lineTo(23,14);p.quadTo(26,7,30,14);p.lineTo(30,28);p.lineTo(30,9);p.quadTo(34,4,37,9);p.lineTo(37,28);p.lineTo(37,13);p.quadTo(42,7,44,13);p.lineTo(44,30);p.lineTo(45,19);p.quadTo(51,15,52,21);p.lineTo(51,38);p.quadTo(49,49,44,53);p.close();c.drawPath(p,paint);break;}
  default: color(C);oval(17,17,47,47);oval(26,26,38,38);for(int i=0;i<8;i++){double a=i*Math.PI/4;line(32+(float)Math.cos(a)*16,32+(float)Math.sin(a)*16,32+(float)Math.cos(a)*25,32+(float)Math.sin(a)*25);}break;
  }
  paint.clearShadowLayer();c.restore();}

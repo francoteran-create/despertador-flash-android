@@ -3,12 +3,38 @@ package com.despertadorflash
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.ContactsContract.Contacts as ContactTable
 import android.provider.MediaStore
 import android.provider.Settings
 import org.json.JSONObject
+
+internal fun gestureConfidence(sensitivity: Int): Float = when (sensitivity) {
+    0 -> .86f
+    2 -> .62f
+    else -> .70f
+}
+
+internal fun vibrateGestureConfirmation(context: Context) {
+    if (AlarmEffectsService.activeId >= 0) return
+    runCatching {
+        val motor = context.getSystemService(Vibrator::class.java) ?: return
+        if (!motor.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= 26) {
+            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            motor.vibrate(VibrationEffect.createOneShot(42, VibrationEffect.DEFAULT_AMPLITUDE), attributes)
+        } else {
+            @Suppress("DEPRECATION")
+            motor.vibrate(42)
+        }
+    }
+}
 
 internal class GesturePreferences(context: Context) {
     private val prefs = context.getSharedPreferences("gesture_control_v1", Context.MODE_PRIVATE)
@@ -54,6 +80,19 @@ internal class GestureActions(private val activity: Activity) {
     data class LauncherApp(val packageName: String, val label: String)
     data class Favorite(val name: String, val lookupUri: Uri)
     data class Outcome(val succeeded: Boolean, val message: String)
+
+    fun execute(binding: GestureBinding, openFavorites: () -> Outcome): Outcome {
+        if (AlarmEffectsService.activeId >= 0) return Outcome(false, "La alarma tiene prioridad.")
+        return when (val action = binding.action) {
+            GestureAction.TORCH_ON, GestureAction.TORCH_OFF, GestureAction.TORCH_TOGGLE ->
+                GestureTorch.apply(activity, action)
+            GestureAction.VOLUME_UP, GestureAction.VOLUME_DOWN, GestureAction.VOLUME_MUTE,
+            GestureAction.VOLUME_UNMUTE -> media(action)
+            GestureAction.BRIGHT_UP, GestureAction.BRIGHT_DOWN -> brightness(action == GestureAction.BRIGHT_UP)
+            GestureAction.CONTACTS -> openFavorites()
+            else -> launch(route(binding), binding.appLabel ?: activity.getString(action.title))
+        }
+    }
 
     fun apps(): List<LauncherApp> {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)

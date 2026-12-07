@@ -3,12 +3,9 @@ package com.despertadorflash
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -44,6 +41,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class GestureControlActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_FAVORITES = "gesture_favorites"
+    }
+
     private val preferences by lazy { GesturePreferences(this) }
     private val actions by lazy { GestureActions(this) }
     private val personalStore by lazy { PersonalGestureProfiles(PrivateSignDictionary(this, "personal_gestures.dat")) }
@@ -74,7 +75,6 @@ class GestureControlActivity : ComponentActivity() {
     private var saving by mutableStateOf(false)
     private var deleting by mutableStateOf<PersonalHandCommand?>(null)
     private var closing by mutableStateOf(false)
-    private var commandInProgress = false
     private var generation = 0
     private var sessionWatch: Job? = null
     private var lastFrameAt = 0L
@@ -109,6 +109,7 @@ class GestureControlActivity : ComponentActivity() {
         hold = preferences.holdMs
         sensitivity = preferences.sensitivity
         vibration = preferences.vibration
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_FAVORITES, false)) openFavorites()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = cyan, background = Color.Black, surface = nearBlack)) {
                 Surface(Modifier.fillMaxSize()) { ControlScreen() }
@@ -130,13 +131,14 @@ class GestureControlActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus && camera != null) stopManually()
+        if (!hasFocus && (camera != null || closing)) stopManually()
     }
 
     private fun stopManually() {
         closing = true
         val run = ++generation
-        stopSession {
+        stopSession { released ->
+            if (released) GestureTorch.restore(this)
             if (generation == run) closing = false
         }
     }
@@ -154,18 +156,16 @@ class GestureControlActivity : ComponentActivity() {
             status = "Esperá a que termine la alarma para usar Control gestual."
             return
         }
-        val thresholds = floatArrayOf(.86f, .70f, .62f)
         confirmation = GestureConfirmation(hold.toLong())
         generation++
-        commandInProgress = false
         latestAction = ""
         lastGesture = ""
         val capture = trainingName != null
-        val allowTorch = !test && !capture && bindings.values.any { it.enabled && it.action.usesTorch }
+        if (!test && !capture && bindings.values.any { it.enabled && it.action.usesTorch }) GestureTorch.prepare(this)
         val candidates = examples.filterKeys { test || bindings[PersonalHandCommand(it)]?.enabled == true }
         val matcher = if (capture || candidates.isEmpty()) null else PersonalSignPackage().apply { restore(candidates) }
         status = if (back) "Abriendo cámara trasera…" else "Abriendo cámara frontal…"
-        camera = GestureCamera(this, back, thresholds[sensitivity], matcher, capture, allowTorch, ::observe) { error ->
+        camera = GestureCamera(this, back, gestureConfidence(sensitivity), matcher, capture, ::observe) { error ->
             stopSession()
             status = error
         }
@@ -192,7 +192,6 @@ class GestureControlActivity : ComponentActivity() {
         camera = null
         sessionWatch?.cancel()
         sessionWatch = null
-        commandInProgress = false
         trainingName = null
         trainingStarted = null
         trainingFrames.clear()
@@ -203,7 +202,11 @@ class GestureControlActivity : ComponentActivity() {
         confidence = 0
         latencyMs = 0
         status = "Cámara apagada"
-        if (prior != null) prior.close(afterRelease) else afterRelease?.invoke(true)
+        if (prior == null) afterRelease?.invoke(true)
+        else prior.close { released ->
+            if (afterRelease != null) afterRelease(released)
+            else if (released) GestureTorch.restore(this)
+        }
     }
 
     private fun switchCamera() {
@@ -267,7 +270,7 @@ class GestureControlActivity : ComponentActivity() {
             return
         }
         val binding = bindings[command] ?: return
-        if (binding.enabled && binding.action != GestureAction.NONE && !commandInProgress) runAction(binding)
+        if (binding.enabled && binding.action != GestureAction.NONE) runAction(binding)
     }
 
     private fun captureTeaching() {
@@ -358,13 +361,6 @@ class GestureControlActivity : ComponentActivity() {
     private fun runAction(binding: GestureBinding) {
         val action = binding.action
         when {
-            action.usesTorch -> {
-                commandInProgress = true
-                camera?.torch(action) { succeeded, message ->
-                    commandInProgress = false
-                    showOutcome(GestureActions.Outcome(succeeded, message))
-                }
-            }
             action in setOf(GestureAction.VOLUME_UP, GestureAction.VOLUME_DOWN, GestureAction.VOLUME_MUTE, GestureAction.VOLUME_UNMUTE) ->
                 showOutcome(actions.media(action))
             action == GestureAction.BRIGHT_UP || action == GestureAction.BRIGHT_DOWN ->
@@ -374,7 +370,11 @@ class GestureControlActivity : ComponentActivity() {
                 val run = ++generation
                 status = "Cerrando cámara…"
                 stopSession { released ->
-                    if (generation != run || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@stopSession
+                    if (generation != run || !hasWindowFocus() ||
+                        !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        if (released) GestureTorch.restore(this)
+                        return@stopSession
+                    }
                     closing = false
                     if (!released) {
                         latestAction = "Android aún estaba cerrando la cámara. Volvé a iniciar el gesto."
@@ -384,15 +384,8 @@ class GestureControlActivity : ComponentActivity() {
                         latestAction = "Acción detenida para dar prioridad a la alarma."
                         return@stopSession
                     }
-                    if (action == GestureAction.CONTACTS) {
-                        favorites = null
-                        contactMessage = ""
-                        showingFavorites = true
-                        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) readFavorites()
-                        showOutcome(GestureActions.Outcome(true, "Contactos favoritos"))
-                    } else {
-                        showOutcome(actions.launch(actions.route(binding), binding.appLabel ?: getString(action.title)))
-                    }
+                    if (!action.usesTorch) GestureTorch.restore(this)
+                    showOutcome(actions.execute(binding, ::openFavorites))
                 }
             }
         }
@@ -400,21 +393,15 @@ class GestureControlActivity : ComponentActivity() {
 
     private fun showOutcome(outcome: GestureActions.Outcome) {
         latestAction = outcome.message
-        if (!outcome.succeeded || !vibration || AlarmEffectsService.activeId >= 0) return
-        runCatching {
-            val motor = getSystemService(Vibrator::class.java)
-            if (motor?.hasVibrator() == true) {
-                if (android.os.Build.VERSION.SDK_INT >= 26) {
-                    val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-                    motor.vibrate(VibrationEffect.createOneShot(42, VibrationEffect.DEFAULT_AMPLITUDE), attributes)
-                }
-                else {
-                    @Suppress("DEPRECATION")
-                    motor.vibrate(42)
-                }
-            }
-        }
+        if (outcome.succeeded && vibration) vibrateGestureConfirmation(this)
+    }
+
+    private fun openFavorites(): GestureActions.Outcome {
+        favorites = null
+        contactMessage = ""
+        showingFavorites = true
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) readFavorites()
+        return GestureActions.Outcome(true, "Contactos favoritos")
     }
 
     private fun readFavorites() {
@@ -530,7 +517,7 @@ class GestureControlActivity : ComponentActivity() {
             modifier = Modifier.heightIn(min = 48.dp)) { Text("MODO PRUEBA") }
         if (!storageAvailable) Text("No se pudo leer el archivo privado de gestos personales.", color = yellow)
         if (bindings.values.any { it.enabled && it.action.usesTorch }) {
-            Text("La linterna con cámara frontal depende del teléfono. Podés elegir la cámara trasera si Android la bloquea.")
+            Text("Una acción de linterna cierra la cámara antes de cambiar el LED trasero. Volvé a activar el control para usar otro gesto.")
         }
         Text("Confirmación · $hold ms")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
