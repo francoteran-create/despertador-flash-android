@@ -25,21 +25,28 @@ internal class GesturePreferences(context: Context) {
         get() = prefs.getBoolean("backCamera", false)
         set(value) { prefs.edit().putBoolean("backCamera", value).apply() }
 
-    fun binding(gesture: HandCommand): GestureBinding = runCatching {
-        val data = JSONObject(prefs.getString(gesture.name, "{}") ?: "{}")
+    var vibration: Boolean
+        get() = prefs.getBoolean("vibration", true)
+        set(value) { prefs.edit().putBoolean("vibration", value).apply() }
+
+    fun remove(gesture: GestureCommand): Boolean =
+        prefs.edit().remove(gesture.preferenceKey).commit()
+
+    fun binding(gesture: GestureCommand): GestureBinding = runCatching {
+        val data = JSONObject(prefs.getString(gesture.preferenceKey, "{}") ?: "{}")
         val action = GestureAction.entries.firstOrNull { it.name == data.optString("action") } ?: GestureAction.NONE
         val target = data.optString("package").takeIf { it.isNotEmpty() }
         val label = data.optString("label").takeIf { it.isNotEmpty() }
         GestureBinding(action, action != GestureAction.NONE && data.optBoolean("enabled"), target, label)
     }.getOrDefault(GestureBinding())
 
-    fun save(gesture: HandCommand, binding: GestureBinding) {
+    fun save(gesture: GestureCommand, binding: GestureBinding) {
         val data = JSONObject()
             .put("action", binding.action.name)
             .put("enabled", binding.enabled)
             .put("package", binding.appPackage.orEmpty())
             .put("label", binding.appLabel.orEmpty())
-        prefs.edit().putString(gesture.name, data.toString()).apply()
+        prefs.edit().putString(gesture.preferenceKey, data.toString()).apply()
     }
 }
 

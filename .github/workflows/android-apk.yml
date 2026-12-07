@@ -58,8 +58,8 @@ jobs:
           python3 scripts/build_delivery.py --branch "$AURORA_BRANCH"
       - uses: actions/upload-artifact@v4
         with:
-          name: AURORA-4.56-ARM64
-          path: dist/AURORA_4_56_ARM64.zip
+          name: AURORA-4.57-ARM64
+          path: dist/AURORA_4_57_ARM64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30

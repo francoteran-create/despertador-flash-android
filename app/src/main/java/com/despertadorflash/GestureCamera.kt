@@ -34,7 +34,8 @@ import java.util.concurrent.Executors
 
 internal data class GestureFrame(
     val at: Long, val hands: Int, val gesture: HandCommand?, val confidence: Float,
-    val tracks: List<FloatArray>, val inferenceMs: Long
+    val tracks: List<FloatArray>, val inferenceMs: Long,
+    val pose: SignFrame?, val personal: PersonalHandCommand?
 )
 
 /** CameraX owns the preview, analysis and torch for the same foreground session. */
@@ -42,12 +43,16 @@ internal class GestureCamera(
     private val activity: ComponentActivity,
     private val back: Boolean,
     private val confidence: Float,
+    private val personal: PersonalSignPackage?,
+    private val capturingSample: Boolean,
+    allowFrontTorch: Boolean,
     private val onFrame: (GestureFrame) -> Unit,
     private val onError: (String) -> Unit
 ) {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = ContextCompat.getMainExecutor(activity)
     private val handler = Handler(Looper.getMainLooper())
+    private val rearTorch = if (!back && allowFrontTorch) GestureRearTorch(activity, handler) else null
     private val cadence = SignCameraCadence()
     private val transform = ImageProxyTransformFactory().apply { isUsingRotationDegrees = true }
     @Volatile private var open = true
@@ -127,17 +132,30 @@ internal class GestureCamera(
                     recognizer.recognizeForVideo(input, at)
                 } finally { input.close() }
             } finally { rotated.recycle() }
+            val width = if (rotation % 180 == 0) image.width else image.height
+            val height = if (rotation % 180 == 0) image.height else image.width
             val tracks = result.landmarks().filter { hand ->
                 hand.size == 21 && hand.all { it.x().isFinite() && it.y().isFinite() }
             }.map { hand ->
-                val width = if (rotation % 180 == 0) image.width else image.height
-                val height = if (rotation % 180 == 0) image.height else image.width
                 FloatArray(42) { i -> if (i % 2 == 0) hand[i / 2].x() * width else hand[i / 2].y() * height }
             }
             val ranks = result.gestures().singleOrNull().orEmpty().sortedByDescending { it.score() }
             val best = ranks.firstOrNull()
             val gesture = best?.takeIf { it.score() >= confidence && it.score() - (ranks.getOrNull(1)?.score() ?: 0f) >= .12f }
                 ?.let { HandCommand.fromCategory(it.categoryName()) }
+            val pose = if (capturingSample || personal != null) {
+                result.landmarks().singleOrNull()?.let { landmarks ->
+                    handFeatures(landmarks, width.toFloat() / height, .5f, .5f, .3f)?.let { features ->
+                        features[0] = 0f
+                        features[1] = 0f
+                        if (result.handedness().singleOrNull()?.firstOrNull()?.categoryName() == "Left") {
+                            for (index in 2 until features.size step 3) features[index] = -features[index]
+                        }
+                        SignFrame(at, features, null, null)
+                    }
+                }
+            } else null
+            val learned = pose?.let { personal?.identify(listOf(listOf(it))) }?.let(::PersonalHandCommand)
             val duration = SystemClock.elapsedRealtime() - at
             cadence.record(duration)
             val source = if (tracks.isNotEmpty()) transform.getOutputTransform(image) else null
@@ -148,7 +166,8 @@ internal class GestureCamera(
                     val mapper = CoordinateTransform(source, target)
                     tracks.onEach { mapper.mapPoints(it) }
                 }.getOrDefault(emptyList()) else emptyList()
-                onFrame(GestureFrame(at, result.landmarks().size, gesture, best?.score() ?: 0f, mapped, duration))
+                onFrame(GestureFrame(at, result.landmarks().size, gesture, best?.score() ?: 0f, mapped,
+                    duration, pose.takeIf { capturingSample }, learned))
             }
         } catch (_: Exception) {
             main.execute { if (open) onError("No se pudo leer la cámara o ejecutar el modelo de gestos.") }
@@ -160,8 +179,12 @@ internal class GestureCamera(
     }
 
     fun torch(action: GestureAction, done: (Boolean, String) -> Unit) {
+        if (!back) {
+            rearTorch?.apply(action, done) ?: done(false, "No se pudo acceder a la linterna trasera con esta cámara.")
+            return
+        }
         val active = camera
-        if (active == null || !back || !active.cameraInfo.hasFlashUnit()) {
+        if (active == null || !active.cameraInfo.hasFlashUnit()) {
             done(false, "Elegí la cámara trasera con flash para usar la linterna.")
             return
         }
@@ -182,6 +205,7 @@ internal class GestureCamera(
     fun close(afterRelease: ((Boolean) -> Unit)? = null) {
         if (!open) return
         open = false
+        rearTorch?.close()
         val state = camera?.cameraInfo?.cameraState
         state?.removeObserver(cameraObserver)
         analysis?.clearAnalyzer()
