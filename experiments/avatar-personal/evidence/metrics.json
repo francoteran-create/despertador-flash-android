@@ -1,0 +1,20 @@
+{
+  "mediapipe": {
+    "cold_ms": 146.0,
+    "median_ms": 68.83,
+    "peak_rss_kib": 55380,
+    "webp_bytes": 27960
+  },
+  "int8": {
+    "cold_ms": 508.56,
+    "median_ms": 77.45,
+    "peak_rss_kib": 296224,
+    "webp_bytes": 54086
+  },
+  "fp16": {
+    "cold_ms": 246.04,
+    "median_ms": 95.99,
+    "peak_rss_kib": 315212,
+    "webp_bytes": 49544
+  }
+}
