@@ -15,7 +15,10 @@ public class BootReceiver extends BroadcastReceiver {
   boolean boot=Intent.ACTION_BOOT_COMPLETED.equals(action);
   if(!boot&&!Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)&&
      !Intent.ACTION_TIME_CHANGED.equals(action)&&!Intent.ACTION_TIMEZONE_CHANGED.equals(action))return;
-  if(Intent.ACTION_MY_PACKAGE_REPLACED.equals(action))BrandNotificationChannels.renameExisting(c);
+  if(Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)){
+   try{BrandNotificationChannels.renameExisting(c);}
+   catch(RuntimeException error){android.util.Log.w("Aurora","No se pudo actualizar el nombre de los canales",error);}
+  }
   for(int id=0;id<5;id++)MainActivity.schedule(c,id);
   SharedPreferences p=c.getSharedPreferences("aurora",0);
   // Preserve a pending ten-minute snooze after reboot or manual clock changes.

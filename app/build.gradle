@@ -37,6 +37,7 @@ android {
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   manifestPlaceholders = [brandLauncherIcon: brand.getProperty("launcherIcon")]
   resValue 'string', 'brand_name', brandName
+  resValue 'string', 'app_name', brandName
   resValue 'string', 'assistant_title', "${brandName} AI"
   resValue 'string', 'assistant_use_signs', "USAR TEXTO EN ${brandName} AI"
   resValue 'string', 'assistant_external_detail', "${brandName} copiará la consulta con un pedido de respuesta en castellano y abrirá ChatGPT en el navegador. Pegala allí y elegí qué información enviás."
@@ -56,10 +57,6 @@ android {
     shrinkResources true
     proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
    }
-   resValue 'string', 'app_name', brandName
-  }
-  release {
-   resValue 'string', 'app_name', brandName
   }
  }
  // Only one delivery APK, 64-bit ARM for the Galaxy S9+.

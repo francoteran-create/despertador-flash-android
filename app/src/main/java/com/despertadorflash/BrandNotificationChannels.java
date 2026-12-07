@@ -29,7 +29,7 @@ final class BrandNotificationChannels {
 
  private static void update(NotificationManager manager,String id,String name){
   NotificationChannel existing=manager.getNotificationChannel(id);
-  if(existing==null||name.contentEquals(existing.getName()))return;
+  if(existing==null||name.equals(existing.getName() == null ? null : existing.getName().toString()))return;
   existing.setName(name);
   manager.createNotificationChannel(existing);
  }
