@@ -1,0 +1,9 @@
+## Cambios medidos
+
+- Los 32 WebP de la APK conservan exactamente los bytes de 4.57. Solo cambian rutas, etiquetas e identificadores. El nombre anterior se resuelve en el perfil local mediante un mapeo SHA-256.
+- Los motores siguen disponibles. GESTO difiere la construcción de la vista previa y la carga de Gesture Recognizer hasta una activación voluntaria. El audio abre el modelo desde su ruta de escucha. Hand Landmarker difiere su reconstrucción a la ruta de Señas.
+- Se comparte un bloque de 5.478.949 bytes de pesos idénticos. La reconstrucción coincide byte por byte con Hand Landmarker oficial. Su archivo de caché privada ocupa 7.819.105 bytes después del primer uso. Android puede recuperar ese espacio al limpiar la caché.
+- Se revisaron las dependencias voluminosas. Se conservan porque tienen rutas de usuario activas, incluidas traducción, visión, audio, OCR y LiteRT. El tamaño nativo no cambia.
+- En un ensayo host con Temurin 17 y CPU AMD EPYC 9V74 (x86-64), mediana de 15 pasadas después de tres de calentamiento: lectura y SHA-256 del modelo independiente, 6,33 ms; reconstrucción, escritura y SHA-256 desde el APK SLIM, 18,44 ms. Son tiempos de operaciones de archivos del host. La caché evita reconstruirlo en cada uso.
+- La variante de evaluación `gradle -PslimR8Trial=true :app:assembleDebug` compiló con R8 y reducción de recursos. A igual versión de código del ensayo, DEX bajó de 14.276.203 a 5.835.943 bytes y recursos de 1.137.978 a 723.583 bytes comprimidos. El APK pasó de 129.684.427 a 129.672.654 bytes (11.773 bytes menos). Estos inventarios se tomaron de compilaciones locales durante el desarrollo y el peso DEX de la entrega puede variar.
+- R8 queda desactivado en la entrega beta hasta validar en ARM64 la carga de JNI, los motores offline y la navegación. La RAM, el arranque, la latencia cámara/LED y el consumo en Galaxy S9+ se dejaron pendientes por falta de un dispositivo conectado.

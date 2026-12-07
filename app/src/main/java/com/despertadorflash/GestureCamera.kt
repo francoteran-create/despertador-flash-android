@@ -14,7 +14,6 @@ import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
-import androidx.camera.core.TorchState
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -38,21 +37,19 @@ internal data class GestureFrame(
     val pose: SignFrame?, val personal: PersonalHandCommand?
 )
 
-/** CameraX owns the preview, analysis and torch for the same foreground session. */
+/** CameraX owns the preview and analysis for the foreground session. */
 internal class GestureCamera(
     private val activity: ComponentActivity,
     private val back: Boolean,
     private val confidence: Float,
     private val personal: PersonalSignPackage?,
     private val capturingSample: Boolean,
-    allowFrontTorch: Boolean,
     private val onFrame: (GestureFrame) -> Unit,
     private val onError: (String) -> Unit
 ) {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = ContextCompat.getMainExecutor(activity)
     private val handler = Handler(Looper.getMainLooper())
-    private val rearTorch = if (!back && allowFrontTorch) GestureRearTorch(activity, handler) else null
     private val cadence = SignCameraCadence()
     private val transform = ImageProxyTransformFactory().apply { isUsingRotationDegrees = true }
     @Volatile private var open = true
@@ -178,34 +175,9 @@ internal class GestureCamera(
         }
     }
 
-    fun torch(action: GestureAction, done: (Boolean, String) -> Unit) {
-        if (!back) {
-            rearTorch?.apply(action, done) ?: done(false, "No se pudo acceder a la linterna trasera con esta cámara.")
-            return
-        }
-        val active = camera
-        if (active == null || !active.cameraInfo.hasFlashUnit()) {
-            done(false, "Elegí la cámara trasera con flash para usar la linterna.")
-            return
-        }
-        val state = active.cameraInfo.torchState.value == TorchState.ON
-        val enable = when (action) {
-            GestureAction.TORCH_ON -> true
-            GestureAction.TORCH_OFF -> false
-            else -> !state
-        }
-        val future = active.cameraControl.enableTorch(enable)
-        future.addListener({
-            if (!open) return@addListener
-            if (runCatching { future.get() }.isSuccess) done(true, if (enable) "Linterna encendida" else "Linterna apagada")
-            else done(false, "Android no pudo cambiar la linterna.")
-        }, main)
-    }
-
     fun close(afterRelease: ((Boolean) -> Unit)? = null) {
         if (!open) return
         open = false
-        rearTorch?.close()
         val state = camera?.cameraInfo?.cameraState
         state?.removeObserver(cameraObserver)
         analysis?.clearAnalyzer()

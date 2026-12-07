@@ -10,3 +10,5 @@ app/src/main/assets/sign/holistic_landmarker.task
 app/src/main/assets/sign/hand_landmarker.task
 
 app/src/main/assets/gestures/gesture_recognizer.task
+app/src/main/assets/sign/hand_model_prefix.bin
+app/src/main/assets/sign/hand_model_suffix.bin

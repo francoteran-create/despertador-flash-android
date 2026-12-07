@@ -95,7 +95,7 @@ internal class SignCamera(
 
     private fun createHands(): HandLandmarker = HandLandmarker.createFromOptions(owner.applicationContext,
         HandLandmarker.HandLandmarkerOptions.builder()
-            .setBaseOptions(BaseOptions.builder().setModelAssetPath("sign/hand_landmarker.task").build())
+            .setBaseOptions(BaseOptions.builder().setModelAssetBuffer(SharedHandModel.load(owner.applicationContext)).build())
             .setRunningMode(RunningMode.VIDEO).setNumHands(2)
             .setMinHandDetectionConfidence(.5f).setMinHandPresenceConfidence(.5f)
             .setMinTrackingConfidence(.5f).build())

@@ -6,7 +6,7 @@ plugins {
 def brand = new Properties()
 rootProject.file("config/branding.properties").withReader("UTF-8") { brand.load(it) }
 def brandName = brand.getProperty("commercialName")
-def betaVersion = "4.57"
+def betaVersion = "4.58"
 
 tasks.register("verifyCommercialBrand") {
  doLast {
@@ -33,8 +33,8 @@ android {
   applicationId 'com.despertadorflash'
   minSdk 24
   targetSdk 35
-  versionCode 98
-  versionName '4.57-personal-gestures-beta'
+  versionCode 99
+  versionName '4.58-slim-beta'
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   manifestPlaceholders = [brandLauncherIcon: brand.getProperty("launcherIcon")]
   resValue 'string', 'brand_name', brandName
@@ -48,6 +48,11 @@ android {
  buildTypes {
   debug {
    applicationIdSuffix '.beta427'
+   if (providers.gradleProperty("slimR8Trial").orElse("false").get().toBoolean()) {
+    minifyEnabled true
+    shrinkResources true
+    proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+   }
    resValue 'string', 'app_name', "${brandName} ${betaVersion} BETA"
   }
   release {

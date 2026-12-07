@@ -1,0 +1,13 @@
+{
+  "apk_bytes": 136485564,
+  "sha256": "b55522ed88626d51347842bb6432848df1fe7af455d46a188342c899edce05b6",
+  "groups": {
+    "Arte y marca": 8349840,
+    "Bibliotecas nativas": 73914544,
+    "DEX": 14280530,
+    "Modelos y paquetes visuales": 29993394,
+    "Otros": 38715,
+    "Otros assets": 7464609,
+    "Recursos de Android": 1141002
+  }
+}

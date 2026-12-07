@@ -14,6 +14,8 @@ from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile
 from xml.sax.saxutils import escape
 
+from apk_slim_report import comparison
+from pack_shared_hand_model import shared_weights
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
@@ -58,7 +60,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
         paragraph("AURORA | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.57 · Control gestual simplificado",small),
+        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.58 SLIM · Acceso gestual y optimización",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -70,7 +72,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         ("Paquete independiente","com.despertadorflash.beta427"),
         ("Repositorio",REPO),
         ("Rama de trabajo",branch),
-        ("Base de esta beta","a08bd9d · AURORA 4.56"),
+        ("Base de esta beta","b61ed34 · AURORA 4.57 + hoja de ruta d92dd7f"),
         ("Rama auditada de 4.33",AUDITED_BRANCH),
         ("Commit exacto",commit),
         ("Instalador","Solo ARM64 / 64 bits - Galaxy S9+"),
@@ -91,17 +93,19 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     story.append(table)
     current_bytes = apk.stat().st_size
     reduction = (1 - current_bytes / BASE_APK_BYTES) * 100
-    delta = current_bytes - 135_339_248
-    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de la APK ARM64 local 4.56: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
-    add("Derivados WebP de 720 × 900, calidad 94 con conversión Sharp YUV. Los 32 originales de 1080 × 1350 quedan en el commit base db8ed5d. Comparación digital a 432 × 540 sobre el contenido: PSNR mínimo 34,27 dB y mediana 36,17 dB.")
-    add("R8 y resource shrinking se evaluaron por composición. DEX, tabla y recursos sumaban cerca de 13,5 MB antes del piloto, mientras que las bibliotecas nativas ocupaban 69,6 MB. La entrega conserva el empaquetado probado de los motores. Se requiere validación Android de JNI, traducción, OCR y audio antes de activar shrinking.")
+    delta = current_bytes - 136_485_564
+    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Variación frente a 4.57 local: {delta:+,} bytes ({delta/136_485_564*100:+.2f} %). Variación frente a 4.35 local: -{reduction:.2f} %.")
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
-    add("Pendiente ejecutar las pruebas instrumentadas y validar el perfil, TalkBack y el hardware en Samsung Galaxy S9+ con Android 10.")
-    repair = (ROOT / "docs/master-gestos-personales-4.57.md").read_text(encoding="utf-8")
+    repair = (ROOT / "docs/master-slim-4.58.md").read_text(encoding="utf-8")
     repair_heading, *repair_paragraphs = repair.strip().split("\n\n")
     head(repair_heading.removeprefix("# "))
     for evidence_paragraph in repair_paragraphs:
+        add(evidence_paragraph)
+    edition = (ROOT / "docs/master-gestos-personales-4.57.md").read_text(encoding="utf-8")
+    edition_heading, *edition_paragraphs = edition.strip().split("\n\n")
+    head(edition_heading.removeprefix("# ") + " | Histórico")
+    for evidence_paragraph in edition_paragraphs:
         add(evidence_paragraph)
     gestures = (ROOT / "docs/master-gestos-4.56.md").read_text(encoding="utf-8")
     gestures_heading, *gestures_paragraphs = gestures.strip().split("\n\n")
@@ -367,7 +371,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         "preparacion comercial 20%. Validar en dispositivos reales.")
     head("5 | PRUEBA SIGUIENTE EN GALAXY S9+")
     for line in [
-        "Instalar AURORA 4.57 BETA ARM64. Si Android rechaza la actualización por firma, conservar la instalación existente y sus datos locales.",
+        "Instalar AURORA 4.58 BETA ARM64. Si Android rechaza la actualización por firma, conservar la instalación existente y sus datos locales.",
         "COMUNICAR > SENTIR LA MUSICA: autorizar microfono; "
         "probar música con graves cercanos y vibración.",
         "MUSICA: elegir SUAVE, MEDIO y FUERTE; verificar "
@@ -514,13 +518,13 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         canvas.line(18*mm,14*mm,w-18*mm,14*mm)
         canvas.setFont("Helvetica",7)
         canvas.setFillColor(grey)
-        canvas.drawString(18*mm,10*mm,"AURORA - 4.57 BETA - Proyecto Cero")
+        canvas.drawString(18*mm,10*mm,"AURORA - 4.58 BETA SLIM - Proyecto Cero")
         canvas.drawRightString(w-18*mm,10*mm,"Página "+str(pdf.page))
         canvas.restoreState()
     doc=SimpleDocTemplate(
         str(path),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=17*mm,bottomMargin=20*mm,
-        title="AURORA MASTER 4.57 - Estado, compilado y planificación")
+        title="AURORA MASTER 4.58 - Estado, compilado y planificación")
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
 
 def test_evidence() -> str:
@@ -550,7 +554,7 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.57-personal-gestures-beta":
+    if not version or version[1] != "4.58-slim-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
@@ -563,9 +567,17 @@ def main():
         model_digest = "e2dab61191e2dcd0a15f943d8e3ed1dce13c82dfa597b9dd39f562975a50c3f8"
         if model.compress_type != 0 or hashlib.sha256(apk.read(model)).hexdigest() != model_digest:
             raise RuntimeError("Modelo de señas ausente, comprimido o distinto del artefacto auditado")
-        hand = apk.getinfo("assets/sign/hand_landmarker.task")
-        if hand.compress_type != 0 or hashlib.sha256(apk.read(hand)).hexdigest() != "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1":
-            raise RuntimeError("Hand Landmarker ausente, comprimido o distinto del modelo auditado")
+        if "assets/sign/hand_landmarker.task" in apk.namelist():
+            raise RuntimeError("El modelo independiente debe compartir sus pesos idénticos con Gesture Recognizer")
+        hand_task = (
+            apk.read("assets/sign/hand_model_prefix.bin")
+            + shared_weights(apk.read("assets/gestures/gesture_recognizer.task"))
+            + apk.read("assets/sign/hand_model_suffix.bin")
+        )
+        if hashlib.sha256(hand_task).hexdigest() != "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1":
+            raise RuntimeError("El Hand Landmarker reconstruido difiere del original auditado")
+        if any(b"Lcom/despertadorflash/AvatarPilotActivity" in dex for dex in dex_files):
+            raise RuntimeError("La entrega incluye el piloto de avatares")
         if hashlib.sha256(apk.read("assets/yamnet.tflite")).hexdigest() != "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf":
             raise RuntimeError("YAMNet no coincide con el modelo original de 521 categorías")
         if any(b"Lcom/google/mediapipe/tasks/core/logging/RemoteLoggingClient;" in dex for dex in dex_files):
@@ -606,6 +618,10 @@ def main():
         packaged = {name.removeprefix(prefix) for name in apk.namelist() if name.startswith(prefix) and not name.endswith("/")}
         if packaged != expected or any("/referencias/" in name or name.endswith("ABRIR_DEMO.html") for name in apk.namelist()):
             raise RuntimeError("La APK debe llevar exactamente los derivados, el logo y el catálogo, sin maquetas")
+        if any(not re.fullmatch(r"[a-f0-9]{64}", portrait.get("legacy_id_sha256", "")) for portrait in portraits):
+            raise RuntimeError("Falta un identificador para migrar un avatar anterior")
+        if len({portrait["legacy_id_sha256"] for portrait in portraits}) != 32:
+            raise RuntimeError("La migración de avatares contiene identificadores repetidos")
         for name in expected:
             if apk.read(prefix + name) != (ROOT / "app/src/main/assets/neon" / name).read_bytes():
                 raise RuntimeError("Los bytes empaquetados no coinciden con el original: " + name)
@@ -622,20 +638,23 @@ def main():
     evidence = test_evidence()
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "AURORA_4_57_ARM64.zip"
-    apk_name = "AURORA_4_57_ARM64.apk"
+    target = OUT / "AURORA_4_58_ARM64.zip"
+    apk_name = "AURORA_4_58_ARM64.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
-        pdf = staging / "AURORA_4_57_MASTER.pdf"
+        pdf = staging / "AURORA_4_58_MASTER.pdf"
         create_master(pdf, commit, branch, version[1], built[0], evidence)
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")
+        report = staging / "AURORA_4_58_OPTIMIZACION.md"
+        report.write_text(comparison(built[0]), encoding="utf-8")
         staged_zip = staging / target.name
         with ZipFile(staged_zip, "w", ZIP_DEFLATED, compresslevel=3) as bundle:
             bundle.write(built[0], apk_name)
             bundle.write(pdf, pdf.name)
+            bundle.write(report, report.name)
         with ZipFile(staged_zip) as bundle:
-            if bundle.namelist() != [apk_name, pdf.name] or bundle.testzip() is not None:
+            if bundle.namelist() != [apk_name, pdf.name, report.name] or bundle.testzip() is not None:
                 raise RuntimeError("El ZIP de entrega no superó la verificación")
         staged_zip.replace(target)
     print("Entrega verificada:", target)

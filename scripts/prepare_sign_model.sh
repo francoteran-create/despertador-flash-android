@@ -26,3 +26,4 @@ prepare hand_landmarker fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf
 directory=app/src/main/assets/gestures
 mkdir -p "$directory"
 prepare gesture_recognizer 97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482
+python3 scripts/pack_shared_hand_model.py

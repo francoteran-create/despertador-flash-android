@@ -12,10 +12,12 @@ import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
-public class MainActivity extends Activity {
+import androidx.activity.ComponentActivity;
+public class MainActivity extends ComponentActivity {
+ private HomeGestureControl quickGesture;
+ static final String ACTION_OPEN_HOME="com.despertadorflash.OPEN_HOME";
  static final String PREF="aurora";
  private static final int EXPORT_SETTINGS=9201,IMPORT_SETTINGS=9202;
- static final String ACTION_OPEN_HOME="com.despertadorflash.OPEN_HOME";
  static final String EXTRA_SETTINGS_SECTION="aurora_settings_section";
  private String openedSettingsSection;
  LinearLayout root; SharedPreferences prefs; CountDownTimer timer; android.os.Handler flashHandler=new android.os.Handler(android.os.Looper.getMainLooper()); Runnable flashTask; boolean alarmActive=false; boolean timerAlertActive=false; int activeAlarmId=-1; TorchFlasher torch; boolean alarmsPage=false; boolean timerPage=false; boolean communicationPage=false; boolean settingsPage=false;
@@ -154,6 +156,8 @@ public class MainActivity extends Activity {
  void showTimerFinished(){
   if(isFinishing()||timerAlertActive||alarmActive)return;
   timerAlertActive=true;
+  GestureTorch.yieldToAlarm();
+  if(quickGesture!=null)quickGesture.cancel(null);
   NotificationManager timerNotifications=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);if(timerNotifications!=null)timerNotifications.cancel(3100);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON|WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
   startTorchAlert();
@@ -166,6 +170,8 @@ public class MainActivity extends Activity {
  void showAlarm(int notificationAlarmId){
   if(alarmActive)return;
   alarmActive=true;
+  GestureTorch.yieldToAlarm();
+  if(quickGesture!=null)quickGesture.cancel(null);
   activeAlarmId=(notificationAlarmId>=0&&notificationAlarmId<5)?notificationAlarmId:-1;
   boolean serviceOwns=activeAlarmId>=0&&AlarmEffectsService.activeId==activeAlarmId;
   if(!serviceOwns){if(activeAlarmId<0)startTorchAlert();else if(prefs.getBoolean("alarm_flash"+activeAlarmId,prefs.getBoolean("torch_alert",true))&&torch!=null)torch.start();}
@@ -201,13 +207,14 @@ public class MainActivity extends Activity {
  }
  @Override public void onWindowFocusChanged(boolean hasFocus){
   super.onWindowFocusChanged(hasFocus);
+  if(quickGesture!=null){if(hasFocus)quickGesture.foreground();else quickGesture.background();}
   if(hasFocus&&!alarmActive&&!timerAlertActive){
    if(pendingAlarmLaunch){pendingAlarmLaunch=false;showAlarm(getIntent().getIntExtra("alarm_id",-1));}
    else if(pendingTimerLaunch){pendingTimerLaunch=false;showTimerFinished();}
   }
  }
  @Override protected void onResume(){super.onResume();refreshProfileShortcut();if(prefs!=null){for(int id=0;id<5;id++){if(prefs.getBoolean("on"+id,false)){long armed=prefs.getLong("armed_at"+id,0L);if(armed==0L||armed<System.currentTimeMillis()-120000L)schedule(this,id);}}}}
- @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==STARTUP_PERMISSIONS){startupPermissionDialog=false;showPermissionSetup(false);return;}if((requestCode==73||requestCode==74)&&grantResults.length>0){Toast.makeText(this,grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED?"Permiso concedido. Volvé a tocar Iniciar escucha continua.":"La escucha continua necesita ese permiso.",Toast.LENGTH_LONG).show();}if(requestCode==1&&grantResults.length>0&&grantResults[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED){Toast.makeText(this,"Sin notificaciones, algunas alarmas podrían no mostrarse",Toast.LENGTH_LONG).show();}if(requestCode==44&&grantResults.length>0){if(grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startHomeSpeech();else Toast.makeText(this,"AURORA necesita permiso de micrófono para transcribir",Toast.LENGTH_LONG).show();}if(requestCode==2&&grantResults.length>0){boolean granted=grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED;Toast.makeText(this,granted?"Flash LED autorizado. Probá una alarma de 1 minuto.":"Flash LED deshabilitado: falta permiso de Cámara.",Toast.LENGTH_LONG).show();if(!alarmActive&&!timerAlertActive)render();}}
+ @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==HomeGestureControl.CAMERA_PERMISSION){if(quickGesture!=null)quickGesture.permissionResult(grantResults.length>0&&grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED);return;}if(requestCode==STARTUP_PERMISSIONS){startupPermissionDialog=false;showPermissionSetup(false);return;}if((requestCode==73||requestCode==74)&&grantResults.length>0){Toast.makeText(this,grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED?"Permiso concedido. Volvé a tocar Iniciar escucha continua.":"La escucha continua necesita ese permiso.",Toast.LENGTH_LONG).show();}if(requestCode==1&&grantResults.length>0&&grantResults[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED){Toast.makeText(this,"Sin notificaciones, algunas alarmas podrían no mostrarse",Toast.LENGTH_LONG).show();}if(requestCode==44&&grantResults.length>0){if(grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startHomeSpeech();else Toast.makeText(this,"AURORA necesita permiso de micrófono para transcribir",Toast.LENGTH_LONG).show();}if(requestCode==2&&grantResults.length>0){boolean granted=grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED;Toast.makeText(this,granted?"Flash LED autorizado. Probá una alarma de 1 minuto.":"Flash LED deshabilitado: falta permiso de Cámara.",Toast.LENGTH_LONG).show();if(!alarmActive&&!timerAlertActive)render();}}
  private void exportSettings(){
   Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
   intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -376,6 +383,7 @@ public class MainActivity extends Activity {
   AuroraDesign.heading(root,heading,()->{alarmsPage=false;timerPage=false;communicationPage=false;settingsPage=false;render();});
  }
  void render(){
+  if(quickGesture!=null){quickGesture.cancel(null);quickGesture=null;}
   if(alarmsPage){stopHomeSpeech();renderAlarmsPage();return;}
   if(timerPage){stopHomeSpeech();renderTimerPage();return;}
   if(communicationPage){stopHomeSpeech();renderCommunicationPage();return;}
@@ -401,6 +409,9 @@ public class MainActivity extends Activity {
   brand.setContentDescription("AURORA, asistente de accesibilidad sonora");
   top.addView(brand,new LinearLayout.LayoutParams(0,dp(76),1));
   LinearLayout settings=neonTile("AJUSTES",10,()->{settingsPage=true;render();});
+  LinearLayout hand=neonTile("GESTO",11,()->{if(quickGesture!=null)quickGesture.toggle();});
+  hand.setContentDescription("Activar control gestual rápido");
+  top.addView(hand,new LinearLayout.LayoutParams(dp(50),dp(76)));
   top.addView(settings,new LinearLayout.LayoutParams(dp(70),dp(76)));
   profileShortcut=new android.widget.ImageView(this);
   profileShortcut.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
@@ -422,6 +433,17 @@ public class MainActivity extends Activity {
   portraitSize.leftMargin=dp(8);top.addView(profileAction,portraitSize);
   refreshProfileShortcut();
   hero.addView(top);
+  LinearLayout gesturePanel=new LinearLayout(this);
+  gesturePanel.setOrientation(LinearLayout.VERTICAL);
+  gesturePanel.setPadding(dp(10),dp(7),dp(10),dp(7));
+  gesturePanel.setBackground(AuroraDesign.surface(this,0xff11121c,0xff080e13,0xff36d6ea,14));
+  TextView gestureStatus=txt("",15);
+  gestureStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+  gesturePanel.addView(gestureStatus);
+  gesturePanel.setVisibility(View.GONE);
+  hero.addView(gesturePanel,new LinearLayout.LayoutParams(-1,-2));
+  quickGesture=new HomeGestureControl(this,hand,gesturePanel,gestureStatus,
+   ()->alarmActive||timerAlertActive||pendingAlarmLaunch||pendingTimerLaunch||AlarmEffectsService.activeId>=0);
   neonPair(hero,"DETECCIÓN DE SONIDOS",2,()->openSense(SenseActivity.MODE_SOUND),"TRANSCRIPCIÓN",3,()->openSense(SenseActivity.MODE_SPEECH));
   neonPair(hero,"ALARMA",0,()->{alarmsPage=true;render();},"TEMPORIZADOR",1,()->{timerPage=true;render();});
   neonPair(hero,"SOS",4,()->startActivity(new Intent(this,AuroraSosActivity.class)),"REGISTROS",5,()->startActivity(new Intent(this,RecordsActivity.class)));
@@ -434,8 +456,6 @@ public class MainActivity extends Activity {
   LinearLayout more=AuroraDesign.disclosure(hero,"Más funciones");
   Button signs=btn(getString(R.string.gesture_suspended_signs));more.addView(signs);
   signs.setOnClickListener(v->startActivity(new Intent(this,SignTranslatorActivity.class)));
-  Button pilot=btn(getString(R.string.avatar_pilot_title));more.addView(pilot);
-  pilot.setOnClickListener(v->startActivity(new Intent(this,AvatarPilotActivity.class)));
 
   neonPair(more,"SENTIR LA MÚSICA",6,()->startActivity(new Intent(this,AuroraMusicActivity.class)),"COMUNICAR",7,()->{communicationPage=true;render();});
   neonPair(more,"AURORA VOZ",8,()->startActivity(new Intent(this,AuroraVoiceActivity.class)),"MOSTRADOR",9,()->startActivity(new Intent(this,AuroraCounterActivity.class)));
@@ -453,8 +473,8 @@ public class MainActivity extends Activity {
   tile.setElevation(dp(5));if(Build.VERSION.SDK_INT>=28){tile.setOutlineAmbientShadowColor(0xff00eaff);tile.setOutlineSpotShadowColor(0xff00eaff);}
   tile.setClickable(true);tile.setFocusable(true);tile.setContentDescription(label);tile.setOnClickListener(v->navigate.run());
   tile.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.setClassName(Button.class.getName());}});
-  NeonHomeIcon symbol=new NeonHomeIcon(this,icon);tile.addView(symbol,new LinearLayout.LayoutParams(dp(icon==10?29:52),dp(icon==10?29:52)));
-  TextView name=txt(label,icon==10?10:14);name.setPadding(0,dp(3),0,0);name.setGravity(Gravity.CENTER);name.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));name.setTextColor(Color.WHITE);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
+  NeonHomeIcon symbol=new NeonHomeIcon(this,icon);tile.addView(symbol,new LinearLayout.LayoutParams(dp(icon>=10?29:52),dp(icon>=10?29:52)));
+  TextView name=txt(label,icon>=10?10:14);name.setPadding(0,dp(3),0,0);name.setGravity(Gravity.CENTER);name.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));name.setTextColor(Color.WHITE);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
   return tile;
  }
  void neonPair(LinearLayout hero,String a,int ai,Runnable ar,String b,int bi,Runnable br){
@@ -1117,6 +1137,6 @@ public class MainActivity extends Activity {
   return true;
  }
  void vibrate(){Vibrator v=(Vibrator)getSystemService(VIBRATOR_SERVICE);if(v!=null&&v.hasVibrator()){long[] pat={0,800,200,800,200,800};if(Build.VERSION.SDK_INT>=26)v.vibrate(VibrationEffect.createWaveform(pat,-1));else v.vibrate(pat,-1);}}
- @Override protected void onPause(){stopHomeSpeech();super.onPause();}
- @Override protected void onDestroy(){stopHomeSpeech();alarmPreview.stop();if(timer!=null)timer.cancel();if(alarmActive&&AlarmEffectsService.activeId!=activeAlarmId)stopAlarmEffects();if(torch!=null)torch.stop();super.onDestroy();}
+ @Override protected void onPause(){if(quickGesture!=null)quickGesture.background();stopHomeSpeech();super.onPause();}
+ @Override protected void onDestroy(){if(quickGesture!=null)quickGesture.cancel(null);stopHomeSpeech();alarmPreview.stop();if(timer!=null)timer.cancel();if(alarmActive&&AlarmEffectsService.activeId!=activeAlarmId)stopAlarmEffects();if(torch!=null)torch.stop();super.onDestroy();}
 }

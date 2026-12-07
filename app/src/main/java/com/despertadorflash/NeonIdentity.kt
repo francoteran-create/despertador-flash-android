@@ -4,12 +4,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import org.json.JSONArray
+import java.security.MessageDigest
 
 internal enum class NeonGender(val label: String) {
     MAN("SOY HOMBRE"), WOMAN("SOY MUJER"), PRIVATE("PREFIERO NO DECIRLO")
 }
 
-internal data class NeonPortrait(val id: String, val label: String, val gender: NeonGender, val asset: String)
+internal data class NeonPortrait(
+    val id: String, val label: String, val gender: NeonGender, val asset: String,
+    val legacyIdHash: String? = null
+)
 
 internal data class NeonCatalog(val logo: String, val portraits: List<NeonPortrait>) {
     init {
@@ -17,10 +21,19 @@ internal data class NeonCatalog(val logo: String, val portraits: List<NeonPortra
         require(portraits.map { it.asset }.distinct().size == 32)
         require(portraits.none { it.gender == NeonGender.PRIVATE })
         require(portraits.map { it.gender }.toSet().size == 2)
+        val legacyIds = portraits.mapNotNull { it.legacyIdHash }
+        require(legacyIds.distinct().size == legacyIds.size)
     }
 
     fun forGender(gender: NeonGender): List<NeonPortrait> =
         if (gender == NeonGender.PRIVATE) portraits else portraits.filter { it.gender == gender }
+
+    fun portraitFor(savedId: String): NeonPortrait? {
+        portraits.firstOrNull { it.id == savedId }?.let { return it }
+        val hash = MessageDigest.getInstance("SHA-256").digest(savedId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        return portraits.firstOrNull { it.legacyIdHash == hash }
+    }
 }
 
 internal data class NeonDraft(val gender: NeonGender? = null, val name: String = "", val avatar: String? = null) {
@@ -61,7 +74,8 @@ internal object NeonIdentity {
                         "mujer" -> NeonGender.WOMAN
                         else -> error("Género de catálogo desconocido")
                     },
-                    asset
+                    asset,
+                    entry.getString("legacy_id_sha256").also { require(it.matches(Regex("[a-f0-9]{64}"))) }
                 )
             })
         }.getOrNull()
@@ -74,9 +88,15 @@ internal object NeonIdentity {
 
     @JvmStatic
     fun menuPortrait(context: Context, pixels: Int): Bitmap? {
-        val avatar = preferences(context).getString("neon_avatar", null)
-        return catalog(context)?.portraits?.firstOrNull { it.id == avatar }
-            ?.let { bitmap(context, it.asset, pixels) }
+        return savedPortrait(context)?.let { bitmap(context, it.asset, pixels) }
+    }
+
+    private fun savedPortrait(context: Context): NeonPortrait? {
+        val prefs = preferences(context)
+        val savedId = prefs.getString("neon_avatar", null) ?: return null
+        val portrait = catalog(context)?.portraitFor(savedId) ?: return null
+        if (savedId != portrait.id) prefs.edit().putString("neon_avatar", portrait.id).apply()
+        return portrait
     }
 
     @JvmStatic
@@ -86,7 +106,7 @@ internal object NeonIdentity {
 
     fun savedDraft(context: Context): NeonDraft {
         val prefs = preferences(context)
-        val avatar = prefs.getString("neon_avatar", null)
+        val avatar = savedPortrait(context)?.id ?: prefs.getString("neon_avatar", null)
         return NeonDraft(
             NeonGender.entries.firstOrNull { it.name == prefs.getString("neon_gender", null) }
                 ?: if (avatar != null) NeonGender.PRIVATE else null,
