@@ -43,7 +43,7 @@ class AuroraVoiceContract(unittest.TestCase):
   self.assertIn('android:exported="false"',MANIFEST)
 
  def test_existing_communication_route(self):
-  self.assertIn('AURORA VOZ · TEXTO A AUDIO Y WHATSAPP',MAIN)
+  self.assertIn('R.string.brand_voice_menu_detail',MAIN)
   self.assertIn('startActivity(new Intent(this,AuroraVoiceActivity.class))',MAIN)
 
 if __name__=="__main__":unittest.main()

@@ -201,7 +201,7 @@ public final class SenseActivity extends ComponentActivity {
   screenFrame=AuroraDesign.menuFrame(this,scroll);
   setContentView(screenFrame);
   LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);root.addView(top);
-  Button back=button("‹");back.setContentDescription("Volver a AURORA");
+  Button back=button("‹");back.setContentDescription(getString(R.string.brand_back, getString(R.string.brand_name)));
   top.addView(back,new LinearLayout.LayoutParams(dp(56),dp(54)));back.setOnClickListener(v->finish());
   TextView heading=text(screenMode==MODE_SOUND?"SONIDOS":"CONVERSACIÓN",23,Color.WHITE);
   heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));heading.setGravity(Gravity.CENTER);
@@ -214,7 +214,7 @@ public final class SenseActivity extends ComponentActivity {
    destination.putExtra(EXTRA_MODE,screenMode==MODE_SOUND?MODE_SPEECH:MODE_SOUND);
    startActivity(destination);finish();
   });
-  root.addView(AuroraDesign.overline(this,"AURORA  /  INTELIGENCIA SENSORIAL"));
+  root.addView(AuroraDesign.overline(this,getString(R.string.brand_sense_eyebrow, getString(R.string.brand_name))));
   TextView intro=text(screenMode==MODE_SOUND?"Escuchá lo que sucede a tu alrededor.":"Transcribí la conversación y traducí cuando lo necesites.",15,0xffcbddee);
   intro.setGravity(Gravity.CENTER);root.addView(intro);
   if(screenMode==MODE_SOUND){
@@ -397,14 +397,14 @@ public final class SenseActivity extends ComponentActivity {
   int historyStart=root.getChildCount();
   if(screenMode==MODE_SOUND&&getSharedPreferences("aurora",0).getBoolean("sense_feedback_mode",false)){
    TextView note=text("MODO PRUEBA: marcá ACERTÓ o NO COINCIDE para las últimas detecciones. "
-    +"Si escuchaste algo que AURORA no detectó, usá el botón. No se guarda audio.",13,0xffb0dfee);
+    +getString(R.string.brand_event_missed_tip, getString(R.string.brand_name)),13,0xffb0dfee);
    root.addView(note);
    Button missed=button("REGISTRAR SONIDO NO DETECTADO");
    root.addView(missed,new LinearLayout.LayoutParams(-1,dp(62)));
    missed.setOnClickListener(v->{
     String[] categories=SoundValidationMetrics.LABELS;
     new android.app.AlertDialog.Builder(this)
-     .setTitle("¿Qué sonido no detectó AURORA?")
+     .setTitle(getString(R.string.brand_event_missed_prompt, getString(R.string.brand_name)))
      .setItems(categories,(d,which)->{
       if(mode!=MODE_SOUND){
        Toast.makeText(this,"Iniciá la escucha para registrar una omisión",Toast.LENGTH_SHORT).show();
@@ -467,7 +467,7 @@ public final class SenseActivity extends ComponentActivity {
   openSaved=button("ABRIR ÚLTIMO ARCHIVO");
   root.addView(openSaved);openSaved.setOnClickListener(v->showFile(lastSaved));
   openSaved.setVisibility(screenMode==MODE_SPEECH&&lastSaved!=null?View.VISIBLE:View.GONE);
-  Button assistant=button("ASISTENTE AURORA · FOTO Y SONIDOS");
+  Button assistant=button(getString(R.string.brand_assist_photo, getString(R.string.brand_name)));
   root.addView(assistant);
   assistant.setOnClickListener(v->startActivity(new Intent(this,AuroraAssistActivity.class)));
   Button folder=button("📁  CARPETA DE REGISTROS");
@@ -485,7 +485,7 @@ public final class SenseActivity extends ComponentActivity {
    stagePanels.put("history",java.util.Arrays.asList(eventsScroll,openSaved));
    stagePanels.put("diagnostic",java.util.Arrays.asList(detail,diagnostic,testTranslation));
   }
-  TextView safety=text("Las detecciones son aproximadas. AURORA no sustituye las alarmas certificadas ni los dispositivos de emergencia.",13,0xffc3d6eb);
+  TextView safety=text(getString(R.string.brand_sense_safety, getString(R.string.brand_name)),13,0xffc3d6eb);
   root.addView(safety);
   updateModeVisibility();
   buildWideView();
@@ -898,7 +898,7 @@ public final class SenseActivity extends ComponentActivity {
   if(selected==null){Toast.makeText(this,"Todavía no hay archivos guardados",Toast.LENGTH_SHORT).show();return;}
   try{
    ScrollView scroll=new ScrollView(this);
-   TextView content=text(SenseHistory.read(selected),16,0xffeaf7ff);content.setTextIsSelectable(true);
+   TextView content=text(history.readForDisplay(selected),16,0xffeaf7ff);content.setTextIsSelectable(true);
    content.setBackgroundColor(0xff101b30);scroll.addView(content);
    new android.app.AlertDialog.Builder(this).setTitle(SenseHistory.readableName(selected)).setView(scroll).setNeutralButton("EXPORTAR", (d,w)->exportFile(selected)).setPositiveButton("CERRAR",null).show();
   }catch(IOException e){new android.app.AlertDialog.Builder(this).setMessage("No se pudo abrir el archivo: "+e.getMessage()).setPositiveButton("OK",null).show();}
@@ -928,11 +928,11 @@ public final class SenseActivity extends ComponentActivity {
  private void showHistory(){
   File[] files=ConversationRecordFilter.conversations(history.list());if(files.length==0){Toast.makeText(this,"No hay escuchas guardadas todavía",Toast.LENGTH_SHORT).show();return;}
   String[] labels=new String[files.length];for(int i=0;i<files.length;i++)labels[i]=SenseHistory.readableName(files[i]);
-  new android.app.AlertDialog.Builder(this).setTitle("Escuchas guardadas en AURORA").setItems(labels,(d,which)->showFile(files[which])).setNegativeButton("CERRAR",null).show();
+  new android.app.AlertDialog.Builder(this).setTitle(getString(R.string.brand_saved_listening, getString(R.string.brand_name))).setItems(labels,(d,which)->showFile(files[which])).setNegativeButton("CERRAR",null).show();
  }
  private void copySoundDiagnostic(){
   StringBuilder report=new StringBuilder();
-  report.append("AURORA · DIAGNÓSTICO DE ESCUCHA (sin audio ni textos)\n");
+  report.append(getString(R.string.brand_sense_report, getString(R.string.brand_name)));
   report.append("Aplicación: ").append(getPackageName()).append("\n");
   try{report.append("Versión: ").append(getPackageManager().getPackageInfo(getPackageName(),0).versionName).append("\n");}
   catch(Exception ignored){report.append("Versión: no disponible\n");}
@@ -967,7 +967,7 @@ public final class SenseActivity extends ComponentActivity {
   android.content.ClipboardManager clipboard=
    (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
   if(clipboard!=null){
-   clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AURORA DIAGNÓSTICO",report.toString()));
+   clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.brand_sense_clipboard, getString(R.string.brand_name)),report.toString()));
    Toast.makeText(this,"Diagnóstico copiado, pegalo en el chat para revisar el error.",Toast.LENGTH_LONG).show();
   }
  }
@@ -984,7 +984,7 @@ public final class SenseActivity extends ComponentActivity {
   super.onRequestPermissionsResult(code,permissions,grants);
   if(code==MIC_REQUEST){int next=requestedMode;requestedMode=MODE_NONE;
    if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED&&next!=MODE_NONE)toggle(next);
-   else {state.setText("PERMISO DE MICRÓFONO DENEGADO");detail.setText("Autorizá el micrófono desde los ajustes de Android para usar AURORA SENSE.");}
+   else {state.setText("PERMISO DE MICRÓFONO DENEGADO");detail.setText(getString(R.string.brand_sense_permissions, getString(R.string.brand_name)));}
   }
  }
  private void updateModeVisibility(){

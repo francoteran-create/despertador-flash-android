@@ -9,7 +9,7 @@ public final class AuroraClockView extends View {
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final Calendar calendar=Calendar.getInstance();
  private final int cyan=0xff4df4fa, violet=0xffbb69ff, white=0xfff6f8ff;
- public AuroraClockView(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setContentDescription("Reloj AURORA con hora actual");}
+ public AuroraClockView(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setContentDescription(c.getString(R.string.brand_clock, c.getString(R.string.brand_name)));}
  @Override protected void onMeasure(int widthSpec,int heightSpec){int width=MeasureSpec.getSize(widthSpec);setMeasuredDimension(width,(int)(width*.94f));}
  private void glow(Canvas c,float x,float y,float rad,int color){
   p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(x,y,rad,new int[]{color,Color.TRANSPARENT},null,Shader.TileMode.CLAMP));c.drawCircle(x,y,rad,p);p.setShader(null);

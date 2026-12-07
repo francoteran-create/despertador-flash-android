@@ -26,7 +26,7 @@ import android.os.SystemClock;
 public final class AuroraWatchAlert {
  private AuroraWatchAlert(){}
  public static final String PREF="aurora_watch_visual_notifications";
- private static final String CHANNEL="aurora_watch_visual_v1";
+ static final String CHANNEL="aurora_watch_visual_v1";
  private static long lastTestElapsed=-1L;
 
  public static boolean isEnabled(Context c){
@@ -50,7 +50,7 @@ public final class AuroraWatchAlert {
   if(Build.VERSION.SDK_INT<26)return;
   NotificationManager manager=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
   if(manager==null)return;
-  NotificationChannel c=new NotificationChannel(CHANNEL,"AURORA · Avisos ilustrados al reloj",
+  NotificationChannel c=new NotificationChannel(CHANNEL,context.getString(R.string.brand_watch_channel, context.getString(R.string.brand_name)),
    NotificationManager.IMPORTANCE_HIGH);
   c.setDescription("Eventos confirmados con imagen grande y vibración; un reloj compatible puede reflejar el aviso");
   c.enableVibration(true);
@@ -128,7 +128,7 @@ public final class AuroraWatchAlert {
   Bitmap art=picture(event);
   builder.setLargeIcon(art);
   builder.setStyle(new Notification.BigPictureStyle().bigPicture(art)
-   .setBigContentTitle("AURORA · "+title(event)).setSummaryText(label));
+   .setBigContentTitle(context.getString(R.string.brand_notification_title, context.getString(R.string.brand_name), title(event))).setSummaryText(label));
  }
 
  /** Additional phone notification for confirmed foreground audio events. */
@@ -147,7 +147,7 @@ public final class AuroraWatchAlert {
   Notification.Builder b=Build.VERSION.SDK_INT>=26?
    new Notification.Builder(c,CHANNEL):new Notification.Builder(c);
   b.setSmallIcon(android.R.drawable.ic_dialog_alert)
-   .setContentTitle("AURORA · "+title(event))
+   .setContentTitle(c.getString(R.string.brand_notification_title, c.getString(R.string.brand_name), title(event)))
    .setContentText(label)
    .setContentIntent(tap)
    .setAutoCancel(true)
@@ -180,14 +180,14 @@ public final class AuroraWatchAlert {
   Notification.Builder b=Build.VERSION.SDK_INT>=26?
    new Notification.Builder(context,CHANNEL):new Notification.Builder(context);
   b.setSmallIcon(android.R.drawable.ic_dialog_alert)
-   .setContentTitle("AURORA · PRUEBA DE RELOJ")
+   .setContentTitle(context.getString(R.string.brand_watch_test, context.getString(R.string.brand_name)))
    .setContentText("PRUEBA: dibujo de puerta · no fue un sonido detectado")
    .setContentIntent(tap).setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH)
    .setVisibility(Notification.VISIBILITY_PUBLIC)
    .setVibrate(new long[]{0,240,120,240,120,340});
   b.setStyle(new Notification.BigPictureStyle().bigPicture(
    picture(AuroraEventVisualPolicy.Event.DOOR))
-   .setBigContentTitle("AURORA · PRUEBA PUERTA")
+   .setBigContentTitle(context.getString(R.string.brand_watch_door_test, context.getString(R.string.brand_name)))
    .setSummaryText("Prueba visual; sin activar micrófono"));
   try{n.notify(5711,b.build());}catch(SecurityException ignored){}
  }

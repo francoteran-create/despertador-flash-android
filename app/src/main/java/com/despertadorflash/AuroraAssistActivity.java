@@ -105,16 +105,16 @@ public final class AuroraAssistActivity extends Activity {
   Button copy=button("COPIAR RESULTADO");tools.addView(copy);
   copy.setOnClickListener(v->{
    android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-   if(cm!=null)cm.setPrimaryClip(android.content.ClipData.newPlainText("AURORA · Imagen",output.getText()));
+   if(cm!=null)cm.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.brand_clipboard_image, getString(R.string.brand_name)),output.getText()));
   });
-  tools.addView(text("PRIVACIDAD: la foto se procesa en el dispositivo y no se guarda en el historial de AURORA. Si usás la cámara, solo analizamos la foto que tomaste. Esto no identifica personas ni garantiza la detección de peligros.",13));
+  tools.addView(text(getString(R.string.brand_camera_privacy, getString(R.string.brand_name)),13));
  }
  private void reviewHistory(boolean sounds){
   if(processing){status.setText("Finalizá la operación actual antes de consultar la lista.");return;}
   if(sounds){
    // Sound events no longer live in TXT files. Read the rolling in-app list.
    output.setText(SoundDigest.summarizeRecent(RecentSoundEvents.snapshot(this)));
-   status.setText("Últimos 30 sonidos confirmados en AURORA. No se crea un archivo.");
+   status.setText(getString(R.string.brand_recent_sounds, getString(R.string.brand_name)));
    return;
   }
   processing=true;
@@ -147,7 +147,7 @@ public final class AuroraAssistActivity extends Activity {
    pendingPhotoUri=FileProvider.getUriForFile(this,getPackageName()+".photos",pendingPhoto);
    Intent intent=new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
    intent.putExtra(MediaStore.EXTRA_OUTPUT,pendingPhotoUri);
-   intent.setClipData(android.content.ClipData.newUri(getContentResolver(),"Foto AURORA",pendingPhotoUri));
+   intent.setClipData(android.content.ClipData.newUri(getContentResolver(),getString(R.string.brand_photo, getString(R.string.brand_name)),pendingPhotoUri));
    intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
    startActivityForResult(intent,CAMERA);
   }catch(Exception error){
@@ -261,7 +261,7 @@ public final class AuroraAssistActivity extends Activity {
     "\nTEXTO VISIBLE\n"+(parts[1].isEmpty()?"No se reconoció texto legible.":parts[1])+
     "\n\nLos resultados son aproximados y podrían omitir elementos.";
    output.setText(result);
-   status.setText("Análisis finalizado. La cámara no está activa en AURORA.");
+   status.setText(getString(R.string.brand_camera_finished, getString(R.string.brand_name)));
    labels.close();ocr.close();
    if(bitmap!=null&&!bitmap.isRecycled())bitmap.recycle();
   };

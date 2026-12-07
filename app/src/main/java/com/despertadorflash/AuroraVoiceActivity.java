@@ -50,7 +50,7 @@ public final class AuroraVoiceActivity extends Activity implements TextToSpeech.
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Color.TRANSPARENT);
   LinearLayout panel=new LinearLayout(this);panel.setPadding(dp(16),dp(16),dp(16),dp(30));
   panel.setOrientation(LinearLayout.VERTICAL);scroll.addView(panel);setContentView(AuroraDesign.menuFrame(this,scroll));
-  AuroraDesign.heading(panel,"AURORA Voz",()->finish());
+  AuroraDesign.heading(panel,getString(R.string.brand_voice_title, getString(R.string.brand_name)),()->finish());
   input=new EditText(this);input.setTextColor(Color.WHITE);input.setHintTextColor(0xffbbbbbb);
   input.setHint("Escribí tu mensaje");input.setTextSize(20);
   input.setMinLines(3);input.setMaxLines(7);input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffbd77d9));
@@ -120,7 +120,7 @@ public final class AuroraVoiceActivity extends Activity implements TextToSpeech.
   clearOldAudio();
   File dir=new File(getCacheDir(),"aurora_voice");
   if(!dir.exists()&&!dir.mkdirs()){state.setText("No se pudo preparar el archivo de audio.");return;}
-  audio=new File(dir,"aurora_voz_"+UUID.randomUUID().toString()+".wav");
+  audio=new File(dir,"bim_bam_voz_"+UUID.randomUUID().toString()+".wav");
   working=true;
   currentUtterance=UUID.randomUUID().toString();
   final String id=currentUtterance;
@@ -180,12 +180,12 @@ public final class AuroraVoiceActivity extends Activity implements TextToSpeech.
      new AlertDialog.Builder(this)
       .setTitle("WhatsApp no está disponible")
       .setMessage("Podés elegir otra aplicación compatible para compartir el audio.")
-      .setPositiveButton("COMPARTIR",(d,w)->startActivity(Intent.createChooser(send,"Compartir voz AURORA")))
+      .setPositiveButton("COMPARTIR",(d,w)->startActivity(Intent.createChooser(send,getString(R.string.brand_voice_share, getString(R.string.brand_name)))))
       .setNegativeButton("CERRAR",null).show();
      return;
     }
    }
-   startActivity(Intent.createChooser(send,"Compartir voz AURORA"));
+   startActivity(Intent.createChooser(send,getString(R.string.brand_voice_share, getString(R.string.brand_name))));
    state.setText("Seleccioná la aplicación, el chat y confirmá.");
   }catch(Exception ex){state.setText("No se pudo abrir el envío de audio: "+ex.getClass().getSimpleName());}
  }

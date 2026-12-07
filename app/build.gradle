@@ -6,7 +6,6 @@ plugins {
 def brand = new Properties()
 rootProject.file("config/branding.properties").withReader("UTF-8") { brand.load(it) }
 def brandName = brand.getProperty("commercialName")
-def betaVersion = "4.58"
 
 tasks.register("verifyCommercialBrand") {
  doLast {
@@ -33,11 +32,15 @@ android {
   applicationId 'com.despertadorflash'
   minSdk 24
   targetSdk 35
-  versionCode 99
-  versionName '4.58-slim-beta'
+  versionCode 100
+  versionName '4.59-bim-bam-beta'
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   manifestPlaceholders = [brandLauncherIcon: brand.getProperty("launcherIcon")]
   resValue 'string', 'brand_name', brandName
+  resValue 'string', 'assistant_title', "${brandName} AI"
+  resValue 'string', 'assistant_use_signs', "USAR TEXTO EN ${brandName} AI"
+  resValue 'string', 'assistant_external_detail', "${brandName} copiará la consulta con un pedido de respuesta en castellano y abrirá ChatGPT en el navegador. Pegala allí y elegí qué información enviás."
+  resValue 'string', 'assistant_share_target', "Guardar respuesta en ${brandName} AI"
   resValue 'string', 'brand_logo_asset', brand.getProperty("logoAsset")
   resValue 'string', 'brand_art_catalog', brand.getProperty("artCatalog")
   resValue 'integer', 'brand_logo_width', brand.getProperty("logoWidth")
@@ -53,7 +56,7 @@ android {
     shrinkResources true
     proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
    }
-   resValue 'string', 'app_name', "${brandName} ${betaVersion} BETA"
+   resValue 'string', 'app_name', brandName
   }
   release {
    resValue 'string', 'app_name', brandName

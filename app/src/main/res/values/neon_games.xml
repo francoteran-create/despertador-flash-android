@@ -18,7 +18,7 @@
     <string name="games_microphone_alarm">Detené la alarma para escuchar</string>
     <string name="games_microphone_unavailable">Android no permitió iniciar la escucha</string>
     <string name="games_microphone_permission">Revisá el permiso de micrófono</string>
-    <string name="games_approximation_notice">Escucha aproximada. No dependas de AURORA para emergencias.</string>
+    <string name="games_approximation_notice">Escucha aproximada. No dependas de la app para emergencias.</string>
     <string name="games_options">Opciones de la partida</string>
     <string name="games_pause">Pausar</string>
     <string name="games_resume">Continuar</string>

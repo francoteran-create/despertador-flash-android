@@ -18,7 +18,7 @@ class NeonWelcomeTest {
         var result: Pair<NeonDraft, Boolean>? = null
         compose.setContent { NeonWelcome(catalog, NeonDraft()) { draft, open -> result = draft to open } }
         enterName(NeonGender.PRIVATE)
-        compose.onNodeWithContentDescription("AURORA").assertIsDisplayed()
+        compose.onNodeWithContentDescription(target.getString(R.string.brand_name)).assertIsDisplayed()
         compose.onNodeWithText("1 de 32").assertIsDisplayed()
         compose.onNodeWithTag("neonAvatarPager").performTouchInput { swipeLeft() }
         compose.onNodeWithText("2 de 32").assertIsDisplayed()

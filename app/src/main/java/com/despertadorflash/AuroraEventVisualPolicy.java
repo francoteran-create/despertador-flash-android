@@ -32,7 +32,7 @@ public final class AuroraEventVisualPolicy {
    case BABY:return "Dibujo de llanto";
    case PHONE:return "Dibujo de teléfono";
    case OTHER:return "Sonido confirmado";
-   default:return "Nube AURORA en espera";
+   default:return "Nube en espera";
   }
  }
 }

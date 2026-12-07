@@ -20,7 +20,7 @@ public final class AuroraSoundMonitorService extends Service {
  private volatile boolean gamePresentation;
  private boolean gameOwnsCapture;
  public static final String KEY_ACTIVE="monitor_active", KEY_LAST="monitor_last_sound", KEY_ERROR="monitor_last_error", KEY_HEARTBEAT="monitor_heartbeat", KEY_STARTED="monitor_started";
- private static final String CHANNEL="aurora_monitor", EVENTS="aurora_monitor_events";
+ static final String CHANNEL="aurora_monitor", EVENTS="aurora_monitor_events";
  private static final int FOREGROUND_ID=5400;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final ExecutorService eventWorker=Executors.newSingleThreadExecutor();
@@ -96,16 +96,16 @@ public final class AuroraSoundMonitorService extends Service {
  private void createChannels(){
   if(Build.VERSION.SDK_INT<26)return;
   NotificationManager n=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-  NotificationChannel active=new NotificationChannel(CHANNEL,"AURORA · Escucha activa",NotificationManager.IMPORTANCE_LOW);
+  NotificationChannel active=new NotificationChannel(CHANNEL,getString(R.string.brand_listening_channel, getString(R.string.brand_name)),NotificationManager.IMPORTANCE_LOW);
   active.setDescription("Indicador permanente mientras se usa el micrófono");
   active.setSound(null,null);n.createNotificationChannel(active);
-  NotificationChannel alarms=new NotificationChannel(EVENTS,"AURORA · Sonidos detectados",NotificationManager.IMPORTANCE_HIGH);
+  NotificationChannel alarms=new NotificationChannel(EVENTS,getString(R.string.brand_detections_channel, getString(R.string.brand_name)),NotificationManager.IMPORTANCE_HIGH);
   alarms.setDescription("Avisos visuales y vibratorios de sonidos seleccionados");
   alarms.enableVibration(true);alarms.enableLights(true);alarms.setLightColor(Color.CYAN);n.createNotificationChannel(alarms);
   for(int i=0;i<SoundAlertPreferences.KEYS.length;i++){
    String key=SoundAlertPreferences.KEYS[i];
    NotificationChannel group=new NotificationChannel(SoundAlertPreferences.channel(key),
-    "AURORA · "+SoundAlertPreferences.LABELS[i],NotificationManager.IMPORTANCE_HIGH);
+    getString(R.string.brand_notification_title, getString(R.string.brand_name), SoundAlertPreferences.LABELS[i]),NotificationManager.IMPORTANCE_HIGH);
    group.setDescription("Avisos del entorno detectados aproximadamente por IA");
    group.enableVibration(true);
    group.setVibrationPattern(SoundAlertPreferences.vibrationPattern(key));
@@ -119,7 +119,7 @@ public final class AuroraSoundMonitorService extends Service {
   Intent stop=new Intent(this,AuroraSoundMonitorService.class).setAction(STOP);
   PendingIntent off=PendingIntent.getService(this,5501,stop,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
-  return b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("AURORA · Reconociendo sonidos")
+  return b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle(getString(R.string.brand_listening_title, getString(R.string.brand_name)))
    .setContentText(message).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
    .setContentIntent(tap).addAction(android.R.drawable.ic_media_pause,"DETENER ESCUCHA",off).build();
  }
@@ -146,7 +146,7 @@ public final class AuroraSoundMonitorService extends Service {
      if(firstResult)ui.post(()->{
       if(listening&&sessionId==run){
        NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-       if(nm!=null)nm.notify(FOREGROUND_ID,status("Detector respondiendo · tocá para abrir AURORA"));
+       if(nm!=null)nm.notify(FOREGROUND_ID,status(getString(R.string.brand_open_detection, getString(R.string.brand_name))));
       }
      });
      // Heartbeat means the model actually responded, not merely that AudioRecord exists.
@@ -189,7 +189,7 @@ public final class AuroraSoundMonitorService extends Service {
      lastAlertsCheckAt=now;
      NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
      if(nm!=null&&!nm.areNotificationsEnabled()){
-      throw new IllegalStateException("Android bloqueó las notificaciones mientras AURORA escuchaba");
+      throw new IllegalStateException(getString(R.string.brand_notifications_blocked_exception, getString(R.string.brand_name)));
      }
     }
    }
@@ -237,7 +237,7 @@ public final class AuroraSoundMonitorService extends Service {
    Intent open=new Intent(this,MainActivity.class);
    PendingIntent tap=PendingIntent.getActivity(this,5699,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,EVENTS):new Notification.Builder(this);
-   b.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("AURORA · Escucha detenida")
+   b.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle(getString(R.string.brand_listening_stopped, getString(R.string.brand_name)))
     .setContentText("No se están detectando sonidos. Tocá para revisar.")
     .setPriority(Notification.PRIORITY_HIGH).setCategory(Notification.CATEGORY_ERROR).setAutoCancel(true).setContentIntent(tap);
    try{notifications.notify(5699,b.build());}catch(SecurityException ignored){}
@@ -266,7 +266,7 @@ public final class AuroraSoundMonitorService extends Service {
    Intent open=new Intent(this,SenseActivity.class).putExtra(SenseActivity.EXTRA_MODE,SenseActivity.MODE_SOUND);
    PendingIntent tap=PendingIntent.getActivity(this,5600,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,channel):new Notification.Builder(this);
-   b.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("AURORA · Mi sonido")
+   b.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle(getString(R.string.brand_personal_sound_alert, getString(R.string.brand_name)))
     .setContentText(name).setContentIntent(tap).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE);
    try{nm.notify("aurora_personal_sound",5688,b.build());}catch(SecurityException ignored){}
   });
@@ -309,7 +309,7 @@ public final class AuroraSoundMonitorService extends Service {
    Intent open=new Intent(this,SenseActivity.class).putExtra(SenseActivity.EXTRA_MODE,SenseActivity.MODE_SOUND);
    PendingIntent tap=PendingIntent.getActivity(this,5600,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,SoundAlertPreferences.channel(group)):new Notification.Builder(this);
-   b.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("AURORA · Sonido detectado")
+   b.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle(getString(R.string.brand_sound_detected, getString(R.string.brand_name)))
     .setContentText(found+" · puntaje IA "+percent+"/100").setContentIntent(tap)
     .setCategory(Notification.CATEGORY_STATUS).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PUBLIC)
     .setPriority(Notification.PRIORITY_HIGH).setVibrate(SoundAlertPreferences.vibrationPattern(group));

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import hashlib
 import json
 from pathlib import Path
@@ -59,8 +60,8 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         fontSize=8,leading=12,textColor=grey,spaceAfter=5))
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
-        paragraph("AURORA | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.58 SLIM · Acceso gestual y optimización",small),
+        paragraph("BIM BAM | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
+        paragraph("Beta 4.59 · Identidad comercial, pruebas y optimización",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -72,12 +73,12 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         ("Paquete independiente","com.despertadorflash.beta427"),
         ("Repositorio",REPO),
         ("Rama de trabajo",branch),
-        ("Base de esta beta","b61ed34 · AURORA 4.57 + hoja de ruta d92dd7f"),
+        ("Base técnica","0dabf27 · AURORA 4.58 SLIM"),
         ("Rama auditada de 4.33",AUDITED_BRANCH),
         ("Commit exacto",commit),
         ("Instalador","Solo ARM64 / 64 bits - Galaxy S9+"),
         ("Firma","APK de desarrollo (debug), no publicacion comercial"),
-        ("Última generación UTC",datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")),
+        ("Generado en Buenos Aires",datetime.now(ZoneInfo("America/Argentina/Buenos_Aires")).strftime("%Y-%m-%d %H:%M")),
         ("SHA-256 APK",hashlib.sha256(apk.read_bytes()).hexdigest()),
     ]
     table=Table([
@@ -93,13 +94,18 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     story.append(table)
     current_bytes = apk.stat().st_size
     reduction = (1 - current_bytes / BASE_APK_BYTES) * 100
-    delta = current_bytes - 136_485_564
-    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Variación frente a 4.57 local: {delta:+,} bytes ({delta/136_485_564*100:+.2f} %). Variación frente a 4.35 local: -{reduction:.2f} %.")
+    delta = current_bytes - 131_722_535
+    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Variación frente a 4.58 local: {delta:+,} bytes ({delta/131_722_535*100:+.2f} %). Variación frente a 4.35 local: -{reduction:.2f} %.")
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
+    identity = (ROOT / "docs/master-bim-bam-4.59.md").read_text(encoding="utf-8")
+    identity_heading, *identity_body = identity.strip().split("\n\n")
+    head(identity_heading.removeprefix("# "))
+    for summary in identity_body:
+        add(summary)
     repair = (ROOT / "docs/master-slim-4.58.md").read_text(encoding="utf-8")
     repair_heading, *repair_paragraphs = repair.strip().split("\n\n")
-    head(repair_heading.removeprefix("# "))
+    head(repair_heading.removeprefix("# ") + " | Histórico")
     for evidence_paragraph in repair_paragraphs:
         add(evidence_paragraph)
     edition = (ROOT / "docs/master-gestos-personales-4.57.md").read_text(encoding="utf-8")
@@ -371,7 +377,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         "preparacion comercial 20%. Validar en dispositivos reales.")
     head("5 | PRUEBA SIGUIENTE EN GALAXY S9+")
     for line in [
-        "Instalar AURORA 4.58 BETA ARM64. Si Android rechaza la actualización por firma, conservar la instalación existente y sus datos locales.",
+        "Instalar BIM BAM 4.59 BETA ARM64. Si Android rechaza la actualización por firma, conservar la instalación existente y sus datos locales.",
         "COMUNICAR > SENTIR LA MUSICA: autorizar microfono; "
         "probar música con graves cercanos y vibración.",
         "MUSICA: elegir SUAVE, MEDIO y FUERTE; verificar "
@@ -518,13 +524,13 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         canvas.line(18*mm,14*mm,w-18*mm,14*mm)
         canvas.setFont("Helvetica",7)
         canvas.setFillColor(grey)
-        canvas.drawString(18*mm,10*mm,"AURORA - 4.58 BETA SLIM - Proyecto Cero")
+        canvas.drawString(18*mm,10*mm,"BIM BAM - 4.59 BETA - Proyecto Cero")
         canvas.drawRightString(w-18*mm,10*mm,"Página "+str(pdf.page))
         canvas.restoreState()
     doc=SimpleDocTemplate(
         str(path),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=17*mm,bottomMargin=20*mm,
-        title="AURORA MASTER 4.58 - Estado, compilado y planificación")
+        title="BIM BAM MASTER 4.59 - Identidad, compilado y validación")
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
 
 def test_evidence() -> str:
@@ -554,7 +560,7 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.58-slim-beta":
+    if not version or version[1] != "4.59-bim-bam-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
@@ -607,6 +613,19 @@ def main():
         )
         logo = branding["logoAsset"]
         catalog_name = branding["artCatalog"]
+        evidence_file = ROOT / "config/branding-assets.json"
+        if not evidence_file.is_file():
+            raise RuntimeError("Falta importar el archivo original aprobado de BIM BAM")
+        brand_assets = json.loads(evidence_file.read_text(encoding="utf-8"))
+        if (int(branding["logoWidth"]) != brand_assets["width"]
+                or int(branding["logoHeight"]) != brand_assets["height"]
+                or hashlib.sha256(apk.read(prefix + logo)).hexdigest() != brand_assets["asset_sha256"]):
+            raise RuntimeError("El logo empaquetado difiere del arte aprobado")
+        if not any(
+            hashlib.sha256(apk.read(entry)).hexdigest() == brand_assets["launcher_sha256"]
+            for entry in apk.infolist() if entry.filename.startswith("res/") and entry.filename.endswith(".webp")
+        ):
+            raise RuntimeError("El icono de instalación difiere del derivado aprobado")
         apk.getinfo("assets/sign/reference/asl250_es.tsv")
         portraits = json.loads(apk.read(prefix + catalog_name))
         assets = {portrait["archivo"] for portrait in portraits}
@@ -638,15 +657,15 @@ def main():
     evidence = test_evidence()
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "AURORA_4_58_ARM64.zip"
-    apk_name = "AURORA_4_58_ARM64.apk"
+    target = OUT / "BIM_BAM_4_59_ARM64.zip"
+    apk_name = "BIM_BAM_4_59_ARM64.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
-        pdf = staging / "AURORA_4_58_MASTER.pdf"
+        pdf = staging / "BIM_BAM_4_59_MASTER.pdf"
         create_master(pdf, commit, branch, version[1], built[0], evidence)
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")
-        report = staging / "AURORA_4_58_OPTIMIZACION.md"
+        report = staging / "BIM_BAM_4_59_OPTIMIZACION.md"
         report.write_text(comparison(built[0]), encoding="utf-8")
         staged_zip = staging / target.name
         with ZipFile(staged_zip, "w", ZIP_DEFLATED, compresslevel=3) as bundle:

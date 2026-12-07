@@ -26,7 +26,7 @@ public final class AuroraPhoneAlerts {
   NotificationManager manager=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
   if(manager==null)return;
   NotificationChannel channel=new NotificationChannel(CHANNEL,
-   "AURORA · Avisos de sonidos en teléfono",NotificationManager.IMPORTANCE_HIGH);
+   c.getString(R.string.brand_phone_alert_channel, c.getString(R.string.brand_name)),NotificationManager.IMPORTANCE_HIGH);
   channel.setDescription("Alertas ilustradas por sonidos detectados; vibración y presentación dependen de Android");
   channel.enableVibration(true);
   channel.setVibrationPattern(new long[]{0,220,100,220,120,320});
@@ -38,7 +38,7 @@ public final class AuroraPhoneAlerts {
    !=PackageManager.PERMISSION_GRANTED)return "FALTA PERMISO DE NOTIFICACIONES";
   NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
   if(nm==null)return "SIN SERVICIO DE NOTIFICACIONES";
-  if(Build.VERSION.SDK_INT>=24&&!nm.areNotificationsEnabled())return "AVISOS BLOQUEADOS PARA AURORA";
+  if(Build.VERSION.SDK_INT>=24&&!nm.areNotificationsEnabled())return c.getString(R.string.brand_phone_alerts_blocked, c.getString(R.string.brand_name));
   createChannel(c);
   if(Build.VERSION.SDK_INT>=26){
    NotificationChannel channel=nm.getNotificationChannel(CHANNEL);
@@ -65,7 +65,7 @@ public final class AuroraPhoneAlerts {
   Notification.Builder b=Build.VERSION.SDK_INT>=26?
    new Notification.Builder(c,CHANNEL):new Notification.Builder(c);
   b.setSmallIcon(android.R.drawable.ic_dialog_alert)
-   .setContentTitle(preview?"AURORA · PRUEBA DE AVISO":"AURORA · "+AuroraWatchAlert.title(event))
+   .setContentTitle(preview?c.getString(R.string.brand_phone_alert_preview, c.getString(R.string.brand_name)):c.getString(R.string.brand_notification_title, c.getString(R.string.brand_name), AuroraWatchAlert.title(event)))
    .setContentText(preview?"PRUEBA de notificación, sin escuchar sonidos":label)
    .setAutoCancel(true).setContentIntent(tap)
    .setCategory(Notification.CATEGORY_EVENT)
@@ -100,8 +100,8 @@ public final class AuroraPhoneAlerts {
   String last=c.getSharedPreferences("aurora",0).getString(PREF_LAST,"SIN INTENTOS");
   int posted=c.getSharedPreferences("aurora",0).getInt(PREF_COUNT,0);
   return "Estado: "+base+"\nÚltima solicitud: "+last+
-   "\nAvisos entregados a Android por AURORA: "+posted+
-   "\nSi dice ENVIADO pero no aparece, revisar Notificaciones de AURORA, "+
+   c.getString(R.string.brand_phone_alert_count, c.getString(R.string.brand_name))+posted+
+   c.getString(R.string.brand_phone_alert_hint, c.getString(R.string.brand_name))+
    "No molestar y el canal de avisos del teléfono. El contador no confirma su visualización.";
  }
 }

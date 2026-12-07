@@ -43,7 +43,7 @@ public final class AuroraSosActivity extends Activity {
   phone.setText(getSharedPreferences(PREF,MODE_PRIVATE).getString("contact",""));panel.addView(phone);
   LinearLayout options=new LinearLayout(this);options.setOrientation(LinearLayout.VERTICAL);
   Button save=button("GUARDAR ESTE CONTACTO EN EL TELÉFONO");options.addView(save);
-  save.setOnClickListener(v->{String n=phone.getText().toString().trim();if(!n.matches("[+0-9() .-]{6,24}")){status.setText("Revisá el número. No se guardó.");return;}getSharedPreferences(PREF,MODE_PRIVATE).edit().putString("contact",n).apply();status.setText("Contacto guardado solo en AURORA de este teléfono.");});
+  save.setOnClickListener(v->{String n=phone.getText().toString().trim();if(!n.matches("[+0-9() .-]{6,24}")){status.setText("Revisá el número. No se guardó.");return;}getSharedPreferences(PREF,MODE_PRIVATE).edit().putString("contact",n).apply();status.setText(getString(R.string.brand_contact_saved, getString(R.string.brand_name)));});
   panel.addView(text("MENSAJE QUE RECIBIRÁ TU CONTACTO",17));
   message=new EditText(this);message.setTextColor(Color.WHITE);message.setHintTextColor(0xffaaaaaa);message.setMinLines(3);message.setTextSize(19);
   message.setText("Soy una persona sorda o con discapacidad auditiva. Necesito ayuda. Por favor, respondeme por mensaje de texto.");
@@ -57,7 +57,7 @@ public final class AuroraSosActivity extends Activity {
   share.setOnClickListener(v->prepare(true));
   LinearLayout extras=AuroraDesign.disclosure(panel,"Contacto y ubicación");
   extras.addView(options);
-  extras.addView(text("Importante: SOS no verifica que el destinatario haya recibido el mensaje. La posición, si está disponible, puede ser aproximada. La confirmación final del envío siempre sucede fuera de AURORA.",13));
+  extras.addView(text(getString(R.string.brand_sos_note, getString(R.string.brand_name)),13));
  }
  private Location recentPosition(){
   if(Build.VERSION.SDK_INT>=23&&checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return null;
@@ -91,7 +91,7 @@ public final class AuroraSosActivity extends Activity {
   new AlertDialog.Builder(this)
    .setTitle("REVISAR MENSAJE SOS")
    .setMessage((otherApp?"Seleccionarás una aplicación.\n":"Destinatario: "+target+"\n")+
-    "\n"+body+"\n\nAURORA no lo enviará automáticamente.")
+    "\n"+body+"\n\n"+getString(R.string.brand_sos_manual, getString(R.string.brand_name)))
    .setNegativeButton("CANCELAR",null)
    .setPositiveButton("ABRIR PARA ENVIAR",(dialog,which)->{
     if(otherApp)openShare(body);else openSms(target,body);

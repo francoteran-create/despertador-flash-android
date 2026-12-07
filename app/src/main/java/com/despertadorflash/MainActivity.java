@@ -99,7 +99,7 @@ public class MainActivity extends ComponentActivity {
   if(Build.VERSION.SDK_INT>=33&&!hasPermission(android.Manifest.permission.POST_NOTIFICATIONS))missing.add(android.Manifest.permission.POST_NOTIFICATIONS);
   if(requestMissing&&!missing.isEmpty()){
    startupPermissionDialog=true;
-   new AlertDialog.Builder(this).setTitle("Prepará AURORA")
+   new AlertDialog.Builder(this).setTitle(getString(R.string.brand_prepare, getString(R.string.brand_name)))
     .setMessage("Cámara: necesaria para el flash LED. Micrófono: detección de sonidos, música y transcripción. Notificaciones: avisos. Autorizar no inicia ninguna captura. Podés rechazar permisos y cambiarlos luego.")
     .setPositiveButton("SOLICITAR PERMISOS",(d,w)->{startupPermissionDialog=false;requestPermissions(missing.toArray(new String[0]),STARTUP_PERMISSIONS);})
     .setNegativeButton("AHORA NO",(d,w)->{startupPermissionDialog=false;showPermissionSetup(false);})
@@ -128,7 +128,7 @@ public class MainActivity extends ComponentActivity {
   dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{dialog.dismiss();showPermissionSetup(false);}));
   dialog.show();
  }
- void startTorchAlert(){if(prefs.getBoolean("torch_alert",true)){if(Build.VERSION.SDK_INT>=23&&checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){Toast.makeText(this,"Para usar el flash LED, autorizá Cámara en AURORA",Toast.LENGTH_LONG).show();return;}if(torch!=null&&!torch.start())Toast.makeText(this,"Flash LED: "+torch.getLastError(),Toast.LENGTH_LONG).show();}}
+ void startTorchAlert(){if(prefs.getBoolean("torch_alert",true)){if(Build.VERSION.SDK_INT>=23&&checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){Toast.makeText(this,getString(R.string.brand_camera_permission_flash, getString(R.string.brand_name)),Toast.LENGTH_LONG).show();return;}if(torch!=null&&!torch.start())Toast.makeText(this,"Flash LED: "+torch.getLastError(),Toast.LENGTH_LONG).show();}}
  void releaseAlertWindow(){
   getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|
    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED|WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
@@ -164,7 +164,7 @@ public class MainActivity extends ComponentActivity {
   Vibrator vib=(Vibrator)getSystemService(VIBRATOR_SERVICE);
   if(vib!=null&&vib.hasVibrator()){long[] pattern={0,900,250,900,250,900};if(Build.VERSION.SDK_INT>=26)vib.vibrate(VibrationEffect.createWaveform(pattern,0));else vib.vibrate(pattern,0);}
   TextView message=txt("¡TIEMPO CUMPLIDO!",32);message.setGravity(Gravity.CENTER);message.setTypeface(null,Typeface.BOLD);message.setBackgroundColor(0xffffd633);message.setTextColor(Color.BLACK);
-  new AlertDialog.Builder(this).setTitle("AURORA · TEMPORIZADOR").setView(message).setPositiveButton("DETENER ALERTA",(d,w)->{if(vib!=null)vib.cancel();if(torch!=null)torch.stop();timerAlertActive=false;releaseAlertWindow();}).setOnDismissListener(d->{if(vib!=null)vib.cancel();if(torch!=null)torch.stop();timerAlertActive=false;releaseAlertWindow();}).setCancelable(false).show();
+  new AlertDialog.Builder(this).setTitle(getString(R.string.brand_timer_heading, getString(R.string.brand_name))).setView(message).setPositiveButton("DETENER ALERTA",(d,w)->{if(vib!=null)vib.cancel();if(torch!=null)torch.stop();timerAlertActive=false;releaseAlertWindow();}).setOnDismissListener(d->{if(vib!=null)vib.cancel();if(torch!=null)torch.stop();timerAlertActive=false;releaseAlertWindow();}).setCancelable(false).show();
  }
  void showAlarm(){showAlarm(-1);} // A manual preview never snoozes a real alarm.
  void showAlarm(int notificationAlarmId){
@@ -178,7 +178,7 @@ public class MainActivity extends ComponentActivity {
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED|WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(22),dp(24),dp(22),dp(24));
   TextView big=txt("¡DESPERTÁ!",38);big.setGravity(Gravity.CENTER);big.setTypeface(null,Typeface.BOLD);panel.addView(big);
-  TextView sub=txt("AURORA está avisándote. Tocá el botón para detener la alerta.",19);sub.setGravity(Gravity.CENTER);panel.addView(sub);
+  TextView sub=txt(getString(R.string.brand_alarm_explanation, getString(R.string.brand_name)),19);sub.setGravity(Gravity.CENTER);panel.addView(sub);
   final boolean[] bright={false};
   flashTask=new Runnable(){public void run(){bright[0]=!bright[0];panel.setBackgroundColor(bright[0]?0xffffffff:0xff10182e);big.setTextColor(bright[0]?0xff08162c:0xffffffff);sub.setTextColor(bright[0]?0xff08162c:0xffffffff);flashHandler.postDelayed(this,650);}};
   if(prefs.getBoolean("visual_flash",false)&&!isFinishing())flashHandler.post(flashTask);else{panel.setBackgroundColor(0xff10182e);big.setTextColor(Color.WHITE);sub.setTextColor(Color.WHITE);}
@@ -214,13 +214,13 @@ public class MainActivity extends ComponentActivity {
   }
  }
  @Override protected void onResume(){super.onResume();refreshProfileShortcut();if(prefs!=null){for(int id=0;id<5;id++){if(prefs.getBoolean("on"+id,false)){long armed=prefs.getLong("armed_at"+id,0L);if(armed==0L||armed<System.currentTimeMillis()-120000L)schedule(this,id);}}}}
- @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==HomeGestureControl.CAMERA_PERMISSION){if(quickGesture!=null)quickGesture.permissionResult(grantResults.length>0&&grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED);return;}if(requestCode==STARTUP_PERMISSIONS){startupPermissionDialog=false;showPermissionSetup(false);return;}if((requestCode==73||requestCode==74)&&grantResults.length>0){Toast.makeText(this,grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED?"Permiso concedido. Volvé a tocar Iniciar escucha continua.":"La escucha continua necesita ese permiso.",Toast.LENGTH_LONG).show();}if(requestCode==1&&grantResults.length>0&&grantResults[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED){Toast.makeText(this,"Sin notificaciones, algunas alarmas podrían no mostrarse",Toast.LENGTH_LONG).show();}if(requestCode==44&&grantResults.length>0){if(grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startHomeSpeech();else Toast.makeText(this,"AURORA necesita permiso de micrófono para transcribir",Toast.LENGTH_LONG).show();}if(requestCode==2&&grantResults.length>0){boolean granted=grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED;Toast.makeText(this,granted?"Flash LED autorizado. Probá una alarma de 1 minuto.":"Flash LED deshabilitado: falta permiso de Cámara.",Toast.LENGTH_LONG).show();if(!alarmActive&&!timerAlertActive)render();}}
+ @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==HomeGestureControl.CAMERA_PERMISSION){if(quickGesture!=null)quickGesture.permissionResult(grantResults.length>0&&grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED);return;}if(requestCode==STARTUP_PERMISSIONS){startupPermissionDialog=false;showPermissionSetup(false);return;}if((requestCode==73||requestCode==74)&&grantResults.length>0){Toast.makeText(this,grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED?"Permiso concedido. Volvé a tocar Iniciar escucha continua.":"La escucha continua necesita ese permiso.",Toast.LENGTH_LONG).show();}if(requestCode==1&&grantResults.length>0&&grantResults[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED){Toast.makeText(this,"Sin notificaciones, algunas alarmas podrían no mostrarse",Toast.LENGTH_LONG).show();}if(requestCode==44&&grantResults.length>0){if(grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startHomeSpeech();else Toast.makeText(this,getString(R.string.brand_mic_permission_transcription, getString(R.string.brand_name)),Toast.LENGTH_LONG).show();}if(requestCode==2&&grantResults.length>0){boolean granted=grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED;Toast.makeText(this,granted?"Flash LED autorizado. Probá una alarma de 1 minuto.":"Flash LED deshabilitado: falta permiso de Cámara.",Toast.LENGTH_LONG).show();if(!alarmActive&&!timerAlertActive)render();}}
  private void exportSettings(){
   Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
   intent.addCategory(Intent.CATEGORY_OPENABLE);
   intent.setType("text/plain");
   String day=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date());
-  intent.putExtra(Intent.EXTRA_TITLE,"AURORA_CONFIGURACION_"+day+".txt");
+  intent.putExtra(Intent.EXTRA_TITLE,getString(R.string.brand_backup_filename, day));
   try{startActivityForResult(intent,EXPORT_SETTINGS);}
   catch(Exception problem){new AlertDialog.Builder(this).setTitle("Respaldo no disponible")
    .setMessage("Android no permitió elegir un archivo: "+problem.getMessage())
@@ -266,7 +266,7 @@ public class MainActivity extends ComponentActivity {
      data.toString("UTF-8"));
     int alarmCount=AuroraSettingsBackup.configuredAlarmCount(recovered);
     new AlertDialog.Builder(this)
-     .setTitle("Confirmar restauración de AURORA")
+     .setTitle(getString(R.string.brand_restore_confirm, getString(R.string.brand_name)))
      .setMessage("Se encontraron "+alarmCount+" alarmas configuradas. "
       +"Esta operación reemplazará las 5 posiciones de alarmas, sus ajustes de flash, vibración, sonido, tono, volumen y duración, y las preferencias de notificación y sensibilidad. "
       +"Los registros y el perfil NO serán modificados. ¿Querés continuar?")
@@ -274,7 +274,7 @@ public class MainActivity extends ComponentActivity {
      .setPositiveButton("RESTAURAR",(dialog,choice)->applyRestoredSettings(recovered))
      .show();
    }catch(Exception error){new AlertDialog.Builder(this).setTitle("No se pudo restaurar")
-    .setMessage("El archivo no es una copia válida de AURORA o está incompleto: "+error.getMessage())
+    .setMessage(getString(R.string.brand_restore_invalid, getString(R.string.brand_name))+error.getMessage())
     .setPositiveButton("ENTENDIDO",null).show();}
   }
  }
@@ -405,8 +405,11 @@ public class MainActivity extends ComponentActivity {
   scroll.addView(hero);screen.addView(scroll,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(screen);
   getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);
   LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-  TextView brand=txt("AURORA",42);brand.setGravity(Gravity.CENTER);AuroraDesign.headline(brand);brand.setShadowLayer(dp(7),0,0,0xff00dfff);
-  brand.setContentDescription("AURORA, asistente de accesibilidad sonora");
+  ImageView brand=new ImageView(this);
+  brand.setImageResource(R.mipmap.bim_bam_icon);
+  brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  brand.setPadding(dp(4),dp(5),dp(4),dp(5));
+  brand.setContentDescription(getString(R.string.brand_accessibility_description,getString(R.string.brand_name)));
   top.addView(brand,new LinearLayout.LayoutParams(0,dp(76),1));
   LinearLayout settings=neonTile("AJUSTES",10,()->{settingsPage=true;render();});
   LinearLayout hand=neonTile("GESTO",11,()->{if(quickGesture!=null)quickGesture.toggle();});
@@ -458,7 +461,7 @@ public class MainActivity extends ComponentActivity {
   signs.setOnClickListener(v->startActivity(new Intent(this,SignTranslatorActivity.class)));
 
   neonPair(more,"SENTIR LA MÚSICA",6,()->startActivity(new Intent(this,AuroraMusicActivity.class)),"COMUNICAR",7,()->{communicationPage=true;render();});
-  neonPair(more,"AURORA VOZ",8,()->startActivity(new Intent(this,AuroraVoiceActivity.class)),"MOSTRADOR",9,()->startActivity(new Intent(this,AuroraCounterActivity.class)));
+  neonPair(more,getString(R.string.brand_voice_menu, getString(R.string.brand_name)),8,()->startActivity(new Intent(this,AuroraVoiceActivity.class)),"MOSTRADOR",9,()->startActivity(new Intent(this,AuroraCounterActivity.class)));
  }
  private void refreshProfileShortcut(){
   if(profileShortcut==null)return;
@@ -549,7 +552,7 @@ public class MainActivity extends ComponentActivity {
   Button stop=btn("■  DETENER TEMPORIZADOR");
   accent(stop,0xff66364d,0xff42283f,0xffaa6f91);
   root.addView(stop);stop.setOnClickListener(v->{if(timer!=null)timer.cancel();cancelTimer();counter.setText("00:00");counterInfo.setText("TEMPORIZADOR DETENIDO");});
-  TextView foot=txt("Al terminar, AURORA te avisará mediante las alertas que tengas configuradas.",14);
+  TextView foot=txt(getString(R.string.brand_timer_notice, getString(R.string.brand_name)),14);
   foot.setTextColor(0xffbed4e4);root.addView(foot);
  }
  void renderCommunicationPage(){
@@ -571,7 +574,7 @@ public class MainActivity extends ComponentActivity {
   Button counter=btn("MODO MOSTRADOR · CONVERSAR CARA A CARA");
   tools.addView(counter,new LinearLayout.LayoutParams(-1,dp(66)));
   counter.setOnClickListener(v->startActivity(new Intent(this,AuroraCounterActivity.class)));
-  Button auroraVoice=btn("AURORA VOZ · TEXTO A AUDIO Y WHATSAPP");
+  Button auroraVoice=btn(getString(R.string.brand_voice_menu_detail, getString(R.string.brand_name)));
   tools.addView(auroraVoice,new LinearLayout.LayoutParams(-1,dp(66)));
   auroraVoice.setOnClickListener(v->startActivity(new Intent(this,AuroraVoiceActivity.class)));
   root.addView(AuroraDesign.overline(this,"MENSAJE PERSONALIZADO"));
@@ -615,7 +618,7 @@ public class MainActivity extends ComponentActivity {
  void startBackgroundMonitor(){
   if(Build.VERSION.SDK_INT>=23&&checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
    new AlertDialog.Builder(this).setTitle("Micrófono necesario")
-    .setMessage("AURORA solo puede escuchar en segundo plano con tu autorización. El micrófono se indica mediante una notificación permanente y podés detenerlo cuando quieras.")
+    .setMessage(getString(R.string.brand_listening_permission, getString(R.string.brand_name)))
     .setPositiveButton("Autorizar",(d,w)->requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},73))
     .setNegativeButton("Cancelar",null).show();return;
   }
@@ -626,8 +629,8 @@ public class MainActivity extends ComponentActivity {
   }
   NotificationManager alerts=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
   if(Build.VERSION.SDK_INT>=24&&alerts!=null&&!alerts.areNotificationsEnabled()){
-   new AlertDialog.Builder(this).setTitle("Avisos de AURORA bloqueados")
-    .setMessage("Android tiene desactivadas las notificaciones para AURORA. Aunque el micrófono funcione, no recibirías los avisos. Activá las notificaciones antes de comenzar.")
+   new AlertDialog.Builder(this).setTitle(getString(R.string.brand_notices_disabled, getString(R.string.brand_name)))
+    .setMessage(getString(R.string.brand_notices_disabled_detail, getString(R.string.brand_name)))
     .setPositiveButton("CONFIGURAR",(d,w)->{
      Intent settings=Build.VERSION.SDK_INT>=26?
       new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra("android.provider.extra.APP_PACKAGE",getPackageName()):
@@ -636,7 +639,7 @@ public class MainActivity extends ComponentActivity {
     }).setNegativeButton("Cancelar",null).show();return;
   }
   new AlertDialog.Builder(this).setTitle("Activar escucha del entorno")
-   .setMessage("Mientras esté activa, AURORA usa el micrófono y consume batería. Solo registra las categorías detectadas, no guarda audio. No sustituye equipos de seguridad certificados.")
+   .setMessage(getString(R.string.brand_listening_notice, getString(R.string.brand_name)))
    .setPositiveButton("ACTIVAR",(d,w)->{
     Intent it=new Intent(this,AuroraSoundMonitorService.class).setAction(AuroraSoundMonitorService.START);
     try{if(Build.VERSION.SDK_INT>=26)startForegroundService(it);else startService(it);
@@ -654,7 +657,7 @@ public class MainActivity extends ComponentActivity {
   int firstSetting=root.getChildCount();
   root.addView(section("PERSONALIZACIÓN"));
   AuroraHeroCloudView mascotPreview=new AuroraHeroCloudView(this);root.addView(mascotPreview,new LinearLayout.LayoutParams(-1,dp(160)));
-  Button mascotChoice=btn("PERSONAJE AURORA");root.addView(mascotChoice);
+  Button mascotChoice=btn(getString(R.string.brand_character_menu, getString(R.string.brand_name)));root.addView(mascotChoice);
   mascotChoice.setOnClickListener(v->{
    new AlertDialog.Builder(this).setTitle("Elegí el personaje")
     .setSingleChoiceItems(new String[]{"Nube urbana","Nube alternativa"},mascotPreview.getCharacter(),(dialog,which)->{
@@ -714,12 +717,12 @@ public class MainActivity extends ComponentActivity {
   if(monitorStatus==MonitorHealth.State.LISTENING)root.addView(txt(
     "El modelo responde; eso no garantiza que todas las detecciones sean correctas.",13));
   if(monitorStatus==MonitorHealth.State.STALE)root.addView(txt(
-    "Android podría haber interrumpido la captura. Detené la escucha y volvé a iniciarla desde AURORA.",14));
+    getString(R.string.brand_capture_interrupted, getString(R.string.brand_name)),14));
   Button monitorRefresh=btn("ACTUALIZAR DIAGNÓSTICO");root.addView(monitorRefresh);
   monitorRefresh.setOnClickListener(v->renderSettingsPage());
   NotificationManager notifications=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
   if(Build.VERSION.SDK_INT>=24&&notifications!=null&&!notifications.areNotificationsEnabled()){
-   TextView warning=txt("IMPORTANTE: Android bloquea las notificaciones de AURORA.",16);
+   TextView warning=txt(getString(R.string.brand_notices_blocked, getString(R.string.brand_name)),16);
    warning.setTextColor(0xffffc47a);root.addView(warning);
   }
   if(Build.VERSION.SDK_INT>=26&&notifications!=null){
@@ -841,7 +844,7 @@ public class MainActivity extends ComponentActivity {
   root.addView(watchPictures);
   watchPictures.setOnCheckedChangeListener((v,enabled)->
    prefs.edit().putBoolean(AuroraWatchAlert.PREF,enabled).apply());
-  root.addView(txt("AURORA dibuja el evento en la notificación de Android. "+
+  root.addView(txt(getString(R.string.brand_watch_notice, getString(R.string.brand_name))+
    "Un reloj Wear OS vinculado puede reflejarla y vibrar si sus avisos están habilitados. "+
    "Algunos relojes muestran solo texto o un ícono pequeño; todavía no hay app de reloj independiente.",13));
   Button watchPreview=btn("PROBAR DIBUJO DE PUERTA EN RELOJ · SIN MICRÓFONO");
@@ -888,7 +891,7 @@ public class MainActivity extends ComponentActivity {
    android.content.ClipboardManager clipboard=
     (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
    if(clipboard!=null){
-    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AURORA EVALUACIÓN MANUAL",report));
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.brand_manual_evaluation, getString(R.string.brand_name)),report));
     Toast.makeText(this,"Resultados copiados, sin audio ni conversaciones",Toast.LENGTH_SHORT).show();
    }
   });
@@ -904,7 +907,7 @@ public class MainActivity extends ComponentActivity {
     validationReport.setText(SoundValidationStore.read(this).report());
    }).show());
   root.addView(section("COPIA DE SEGURIDAD DE CONFIGURACIÓN"));
-  root.addView(txt("Guardá tus alarmas, horarios y preferencias en un TXT que podrás restaurar en AURORA. "
+  root.addView(txt(getString(R.string.brand_backup_detail, getString(R.string.brand_name))
    +"No incluye fotos ni conversaciones. Los sonidos se conservan únicamente como lista de los últimos 30 eventos dentro de la app; no se exportan como archivos.",14));
   Button backup=btn("GUARDAR ALARMAS Y AJUSTES EN UN ARCHIVO");
   root.addView(backup);
@@ -926,7 +929,7 @@ public class MainActivity extends ComponentActivity {
   rg.setOnCheckedChangeListener((group,id)->prefs.edit().putInt("monitor_sensitivity",id-600).apply());
   root.addView(rg);
 
-  TextView motionTitle=section("AURORA VISUAL ENGINE");root.addView(motionTitle);
+  TextView motionTitle=section(getString(R.string.brand_visual_engine, getString(R.string.brand_name)));root.addView(motionTitle);
   android.widget.Switch motion=new android.widget.Switch(this);motion.setText("Auroras y núcleo animados");
   motion.setTextColor(Color.WHITE);motion.setTextSize(17);motion.setPadding(dp(12),dp(12),dp(12),dp(12));
   motion.setChecked(prefs.getBoolean("aurora_motion",true));
@@ -950,7 +953,7 @@ public class MainActivity extends ComponentActivity {
  root.addView(section("PERMISOS Y ALERTAS DE ALARMA"));
  Button testFlash=btn("⚡  PROBAR FLASH LED · 5 SEGUNDOS");accent(testFlash,0xff752c97,0xff116a92,0xff64e8f5);root.addView(testFlash);testFlash.setOnClickListener(v->{
   if(Build.VERSION.SDK_INT>=23&&checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.CAMERA},2);Toast.makeText(this,"Autorizá Cámara y volvé a tocar Probar flash",Toast.LENGTH_LONG).show();return;}
-  if(torch==null||!torch.start()){new AlertDialog.Builder(this).setTitle("Flash no disponible").setMessage("AURORA no pudo encender la linterna: "+(torch==null?"Control no inicializado":torch.getLastError())+". Comprobá que la cámara esté cerrada y que AURORA tenga permiso de Cámara.").setPositiveButton("Entendido",null).show();return;}
+  if(torch==null||!torch.start()){new AlertDialog.Builder(this).setTitle("Flash no disponible").setMessage(getString(R.string.brand_flash_failure, getString(R.string.brand_name))+(torch==null?"Control no inicializado":torch.getLastError())+getString(R.string.brand_flash_failure_hint, getString(R.string.brand_name))).setPositiveButton("Entendido",null).show();return;}
   Toast.makeText(this,"El flash debe parpadear durante 5 segundos",Toast.LENGTH_LONG).show();
   new Handler(Looper.getMainLooper()).postDelayed(()->{if(torch!=null)torch.stop();},5000);
  });
@@ -985,7 +988,7 @@ public class MainActivity extends ComponentActivity {
  diagnostic.setOnClickListener(v->{
   android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
   if(clipboard!=null){
-   clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AURORA · Diagnóstico",AuroraDiagnostics.report(this)));
+   clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.brand_diagnostics_label, getString(R.string.brand_name)),AuroraDiagnostics.report(this)));
    Toast.makeText(this,"Reporte copiado. Podés pegarlo para revisar la configuración.",Toast.LENGTH_LONG).show();
   }
  });
