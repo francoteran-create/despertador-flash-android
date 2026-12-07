@@ -1,8 +1,6 @@
 <resources>
     <string name="sign_combined">ASL y señas personales</string>
     <string name="sign_combined_scope">Modo combinado. Usa el vocabulario ASL instalado y tus señas personales. Si coinciden con resultados distintos, espera otra seña.</string>
-    <string name="assistant_title">AURORA AI</string>
-    <string name="assistant_use_signs">USAR TEXTO EN AURORA AI</string>
     <string name="assistant_sign">HACER SEÑAS</string>
     <string name="assistant_query">Consulta editable</string>
     <string name="assistant_send">ENVIAR</string>
@@ -16,7 +14,6 @@
     <string name="assistant_no_signs">Enseñá una seña personal con tres muestras para asignarla.</string>
     <string name="assistant_unassigned">Sin asignar</string>
     <string name="assistant_external_title">Enviar con ChatGPT externo</string>
-    <string name="assistant_external_detail">AURORA copiará la consulta con un pedido de respuesta en castellano y abrirá ChatGPT en el navegador. Pegala allí y elegí qué información enviás.</string>
     <string name="assistant_external_open">Copiar consulta y abrir</string>
     <string name="assistant_browser_error">No se pudo abrir ChatGPT en el navegador.</string>
     <string name="assistant_error">No se pudo leer o guardar el historial privado.</string>
@@ -43,7 +40,6 @@ Respuesta anterior: %2$s
 Quiero continuar con: %3$s</string>
     <string name="hearing_lab_live_result">v2 en vivo · %1$s · %2$.2f ms por ventana</string>
     <string name="hearing_lab_live_fallback">Falló v2. El diagnóstico continúa con YAMNet original.</string>
-    <string name="assistant_share_target">Guardar respuesta en AURORA AI</string>
     <string name="assistant_no_pending">No hay consultas pendientes para guardar esa respuesta.</string>
     <string name="assistant_paste_answer">Pegar respuesta</string>
     <string name="assistant_review_send">Usar señas y revisar envío</string>

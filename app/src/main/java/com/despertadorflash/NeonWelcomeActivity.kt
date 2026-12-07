@@ -33,14 +33,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -122,7 +119,7 @@ internal fun NeonWelcome(
             ) {
                 if (step > 0) {
                     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                        NeonLogo(catalog.logo, Modifier.widthIn(max = 184.dp).fillMaxWidth(.48f))
+                        NeonLogo(catalog.logo, Modifier.width(64.dp))
                         TextButton(
                             onClick = { if (step == firstStep) onCancel() else step-- },
                             modifier = Modifier.align(Alignment.CenterStart).heightIn(min = 48.dp)
@@ -132,7 +129,7 @@ internal fun NeonWelcome(
                 when (step) {
                     0 -> {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            NeonLogo(catalog.logo, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                            NeonLogo(catalog.logo, Modifier.widthIn(max = 280.dp).fillMaxWidth(), announceSlogan = true)
                         }
                         NeonAction("EMPEZAR", onClick = { step = 1 })
                     }
@@ -141,7 +138,7 @@ internal fun NeonWelcome(
                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            NeonHeading("Personalizá AURORA")
+                            NeonHeading(stringResource(R.string.brand_customize, stringResource(R.string.brand_name)))
                             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 NeonGender.entries.forEach { choice ->
                                     GenderChoice(choice, gender == choice) {
@@ -221,7 +218,7 @@ private fun DisplayNameField(name: String, gender: NeonGender?, edit: (String) -
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text("TU NOMBRE PARA MOSTRAR", color = cyan, fontFamily = graffiti, fontSize = 19.sp,
             textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
-        Text("¿Cómo querés que AURORA te llame?", color = Color(0xFFCFDADF), textAlign = TextAlign.Center)
+        Text(stringResource(R.string.brand_welcome_name_prompt, stringResource(R.string.brand_name)), color = Color(0xFFCFDADF), textAlign = TextAlign.Center)
         OutlinedTextField(
             value = name, onValueChange = edit, placeholder = {
                 Text("Tu nombre", Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
@@ -322,87 +319,21 @@ internal fun neonPhase(active: Boolean = true): FloatState {
     return phase
 }
 
-private val openingTint = Array(21) { i ->
-    val gain = .58f + i * .027f
-    ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-        gain, 0f, 0f, 0f, 0f, 0f, gain, 0f, 0f, 0f,
-        0f, 0f, gain, 0f, 0f, 0f, 0f, 0f, 1f, 0f
-    )))
-}
-
-private data class LogoLayers(val original: Bitmap, val luminance: Bitmap)
-
-private fun logoMask(bitmap: Bitmap): Bitmap {
-    val pixels = IntArray(bitmap.width * bitmap.height)
-    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-    for (i in pixels.indices) {
-        val pixel = pixels[i]
-        val r = pixel shr 16 and 255
-        val g = pixel shr 8 and 255
-        val b = pixel and 255
-        val brightness = (r * 54 + g * 183 + b * 19) / 256
-        val alpha = ((brightness - 18) * 2).coerceIn(0, 255) * (pixel ushr 24) / 255
-        pixels[i] = (alpha shl 24) or 0x00FFFFFF
-    }
-    return Bitmap.createBitmap(pixels, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
-}
-
 @Composable
-internal fun NeonLogo(asset: String, modifier: Modifier, opening: Boolean = false) {
+internal fun NeonLogo(asset: String, modifier: Modifier, announceSlogan: Boolean = false) {
     val context = LocalContext.current
-    val phase = neonPhase()
-    BoxWithConstraints(modifier.aspectRatio(context.resources.getInteger(R.integer.brand_logo_width).toFloat() /
-        context.resources.getInteger(R.integer.brand_logo_height)), contentAlignment = Alignment.Center) {
-        val pixels = with(LocalDensity.current) { maxWidth.roundToPx() }.coerceIn(96, 1000)
-        val layers by produceState<LogoLayers?>(null, asset, pixels) {
-            value = withContext(Dispatchers.IO) {
-                NeonIdentity.bitmap(context, asset, pixels)?.let { LogoLayers(it, logoMask(it)) }
-            }
+    val name = stringResource(R.string.brand_name)
+    val description = if (announceSlogan) "$name. ${stringResource(R.string.brand_slogan)}" else name
+    val resources = context.resources
+    BoxWithConstraints(modifier.aspectRatio(resources.getInteger(R.integer.brand_logo_width).toFloat() /
+        resources.getInteger(R.integer.brand_logo_height)), contentAlignment = Alignment.Center) {
+        val pixels = with(LocalDensity.current) { maxWidth.roundToPx() }.coerceIn(48, 1440)
+        val bitmap by produceState<Bitmap?>(null, asset, pixels) {
+            value = withContext(Dispatchers.IO) { NeonIdentity.bitmap(context, asset, pixels) }
         }
-        layers?.let { logo ->
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                val wave = sin(phase.floatValue * (2 * PI).toFloat())
-                translationY = 1.5.dp.toPx() * wave
-                rotationZ = .5f * wave
-            }) {
-                val source = remember(logo) { logo.original.asImageBitmap() }
-                val tint by remember(opening, phase) {
-                    derivedStateOf {
-                        val value = phase.floatValue
-                        if (opening && value > 0f) {
-                            val intensity = (value / .42f).coerceIn(0f, 1f)
-                            openingTint[(intensity * 20).toInt()]
-                        } else null
-                    }
-                }
-                Image(source, context.getString(R.string.brand_name), Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = tint)
-                Image(remember(logo) { logo.luminance.asImageBitmap() }, null,
-                    Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            if (opening && phase.floatValue == 0f) {
-                                drawRect(Color.Transparent, blendMode = BlendMode.SrcIn)
-                                return@drawWithContent
-                            }
-                            val progress = if (opening) (phase.floatValue * 2.6f).coerceIn(0f, 1.3f) else phase.floatValue
-                            val center = size.width * (-.20f + 1.40f * progress)
-                            drawRect(
-                                Brush.linearGradient(
-                                    listOf(Color.Transparent, cyan.copy(alpha = if (opening) .68f else .34f), yellow.copy(alpha = if (opening) .74f else .38f), Color.Transparent),
-                                    Offset(center - size.width * .14f, 0f),
-                                    Offset(center + size.width * .14f, size.height * .52f)
-                                ),
-                                blendMode = BlendMode.SrcIn
-                            )
-                        }, contentScale = ContentScale.Fit)
-            }
-            Canvas(Modifier.matchParentSize()) {
-                val alpha = .05f + .04f * (1f + sin(phase.floatValue * (2 * PI).toFloat()))
-                drawRect(Brush.radialGradient(
-                    listOf(cyan.copy(alpha = alpha), yellow.copy(alpha = alpha * .4f), Color.Transparent),
-                    radius = size.width * .53f
-                ))
-            }
+        bitmap?.let {
+            Image(remember(it) { it.asImageBitmap() }, description, Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit)
         }
     }
 }

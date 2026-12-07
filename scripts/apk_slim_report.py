@@ -39,27 +39,27 @@ def inventory(path):
 
 
 def comparison(apk):
-    baseline = json.loads((ROOT / "docs/apk-baseline-4.57.json").read_text())
+    baseline = json.loads((ROOT / "docs/apk-baseline-4.58.json").read_text())
     current = inventory(apk)
     before, after = baseline["apk_bytes"], current["apk_bytes"]
     lines = [
-        "# AURORA 4.58 SLIM · Comparativa de APK ARM64",
+        "# BIM BAM 4.59 · Comparativa de APK ARM64",
         "",
-        f"APK local 4.57 de referencia: {before:,} bytes. APK 4.58: {after:,} bytes.",
+        f"APK local 4.58 de referencia: {before:,} bytes. APK 4.59: {after:,} bytes.",
         f"Diferencia: {after - before:+,} bytes ({(after / before - 1) * 100:+.2f} %).",
         "",
-        f"SHA-256 4.57: `{baseline['sha256']}`",
-        f"SHA-256 4.58: `{current['sha256']}`",
+        f"SHA-256 4.58: `{baseline['sha256']}`",
+        f"SHA-256 4.59: `{current['sha256']}`",
         "",
         "Cada categoría suma el tamaño comprimido de sus entradas ZIP. El archivo completo incluye alineación, firma y metadatos adicionales.",
         "",
-        "| Categoría | 4.57 (bytes) | 4.58 (bytes) | Diferencia |",
+        "| Categoría | 4.58 (bytes) | 4.59 (bytes) | Diferencia |",
         "| --- | ---: | ---: | ---: |",
     ]
     for key, old in baseline["groups"].items():
         new = current["groups"][key]
         lines.append(f"| {key} | {old:,} | {new:,} | {new - old:+,} |")
-    lines.extend(["", (ROOT / "docs/optimizacion-4.58.md").read_text().strip(), ""])
+    lines.extend(["", (ROOT / "docs/optimizacion-4.59.md").read_text().strip(), ""])
     return "\n".join(lines)
 
 

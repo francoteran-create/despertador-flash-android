@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
@@ -61,7 +62,7 @@ private val outline = Color(0xFF434C51)
 private val palette = listOf(0xFF285472, 0xFF534087, 0xFF205D54, 0xFF6F4527, 0xFF723C5D, 0xFF455064).map { Color(it) }
 private val cudOptions = listOf("Prefiero no indicarlo", "Sí, tengo CUD", "No tengo CUD", "En trámite")
 private val avatarOptions = listOf(
-    "Aurora azul", "Aurora violeta", "Aurora turquesa", "Aurora ámbar", "Aurora rosa", "Aurora gris",
+    "Neón azul", "Neón violeta", "Neón turquesa", "Neón ámbar", "Neón rosa", "Neón gris",
     "Avatar con monograma", "Avatar con figura"
 )
 
@@ -126,7 +127,7 @@ internal fun ProfileScreen(
                             onDraft(draft.copy(displayName = it))
                         }
                         val shown = preferredDisplayName(draft.displayName, draft.nickname, draft.name)
-                        if (shown.isNotBlank()) Text("AURORA te llama $shown", color = cyan)
+                        if (shown.isNotBlank()) Text(stringResource(R.string.brand_profile_name, stringResource(R.string.brand_name), shown), color = cyan)
                         ProfileField(draft.name, "Nombre", "profileName") { onDraft(draft.copy(name = it)) }
                         ProfileField(draft.nickname, "Apodo", "profileNickname") { onDraft(draft.copy(nickname = it)) }
                     }
@@ -177,7 +178,7 @@ internal fun ProfileScreen(
                     }
                     Text(message, color = mint, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     ProfileFold("Privacidad") {
-                    Text("Tus datos y tu foto se guardan en este dispositivo. Si desinstalás AURORA, se pueden perder.",
+                    Text(stringResource(R.string.brand_profile_privacy, stringResource(R.string.brand_name)),
                         color = secondaryInk, style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { deleteDialog = true }, enabled = !importing && !certificateBusy) {
                         Text("Borrar datos del perfil", color = MaterialTheme.colorScheme.error)
@@ -200,7 +201,7 @@ internal fun ProfileScreen(
         }
         if (removeCud) {
             AlertDialog(onDismissRequest = { removeCud = false }, title = { Text("Eliminar certificado") },
-                text = { Text("Se borra la copia guardada en AURORA.") },
+                text = { Text(stringResource(R.string.brand_profile_delete_copy, stringResource(R.string.brand_name))) },
                 confirmButton = { TextButton(onClick = { removeCud = false; onRemoveCertificate() }) { Text("Eliminar") } },
                 dismissButton = { TextButton(onClick = { removeCud = false }) { Text("Cancelar") } })
         }

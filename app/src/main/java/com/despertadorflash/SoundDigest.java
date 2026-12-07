@@ -21,7 +21,7 @@ public final class SoundDigest {
    if(total>=SoundTimeline.LIMIT)break;
   }
   if(total==0)return "Todavía no hay sonidos confirmados en los últimos 30 eventos.";
-  StringBuilder output=new StringBuilder("ÚLTIMOS SONIDOS EN AURORA\n");
+  StringBuilder output=new StringBuilder("ÚLTIMOS SONIDOS EN LA APP\n");
   output.append("Eventos observados: ").append(total).append(" (máximo 30).\n");
   for(Map.Entry<String,Integer> item:counts.entrySet()){
    output.append("• ").append(item.getKey()).append(": ").append(item.getValue()).append(" evento(s).\n");

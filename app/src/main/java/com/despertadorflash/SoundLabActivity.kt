@@ -476,7 +476,7 @@ internal class SoundLabActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { finish() }) { Text("‹ Volver") }
-                NeonLogo(stringResource(R.string.brand_logo_asset), Modifier.width(100.dp).padding(top = 6.dp))
+                NeonLogo(stringResource(R.string.brand_logo_asset), Modifier.width(42.dp).padding(top = 6.dp))
             }
             Text("Laboratorio de sonidos", color = yellow, fontFamily = graffiti, fontSize = 25.sp)
             Row {
@@ -528,7 +528,7 @@ internal class SoundLabActivity : ComponentActivity() {
                     }
                     item {
                         Text("Comparar con un WAV etiquetado", color = yellow, style = MaterialTheme.typography.titleMedium)
-                        Text("WAV PCM 16 bits, mono o estéreo, hasta 20 s y 8 MiB. AURORA no guarda el archivo.")
+                        Text(stringResource(R.string.brand_audio_file_privacy, stringResource(R.string.brand_name)))
                         Text(stringResource(R.string.hearing_lab_scope), style = MaterialTheme.typography.bodySmall)
                         TextButton(enabled = !listening && !busy, onClick = {
                             importHearingModel.launch(arrayOf("application/zip", "application/octet-stream"))

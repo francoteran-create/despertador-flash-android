@@ -1,4 +1,4 @@
-name: Compilar AURORA Android 64 bits
+name: Compilar BIM BAM Android 64 bits
 on:
   workflow_dispatch:
   workflow_call:
@@ -47,7 +47,7 @@ jobs:
           mkdir -p build
           python3 -B -m unittest discover -s scripts/tests -p 'test_*.py' -v 2>&1 | tee build/python-tests.log
       - name: Probar Java y compilar APK ARM64 y pruebas de interfaz
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+        run: gradle --no-daemon :app:verifyCommercialBrand :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
       - name: Verificar firma, contenido y ABI de la APK
         run: bash scripts/verify_delivery.sh
       - name: Generar el ZIP de entrega
@@ -58,8 +58,8 @@ jobs:
           python3 scripts/build_delivery.py --branch "$AURORA_BRANCH"
       - uses: actions/upload-artifact@v4
         with:
-          name: AURORA-4.58-ARM64
-          path: dist/AURORA_4_58_ARM64.zip
+          name: BIM-BAM-4.59-ARM64
+          path: dist/BIM_BAM_4_59_ARM64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30

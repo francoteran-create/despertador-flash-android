@@ -12,8 +12,9 @@ class HeroNavigationTest(unittest.TestCase):
  def test_neon_navigation_and_real_targets(self):
   area=MAIN[MAIN.index("void renderMinimalHero(){"):MAIN.index("LinearLayout neonTile(")]
   self.assertEqual(area.count("neonPair(hero,") + area.count("neonPair(more,"),5)
-  for title in ('"DETECCIÓN DE SONIDOS"','"TRANSCRIPCIÓN"','"ALARMA"','"COMUNICAR"','"TEMPORIZADOR"','"SOS"','"REGISTROS"','"SENTIR LA MÚSICA"','"AURORA VOZ"','"MOSTRADOR"'):
+  for title in ('"DETECCIÓN DE SONIDOS"','"TRANSCRIPCIÓN"','"ALARMA"','"COMUNICAR"','"TEMPORIZADOR"','"SOS"','"REGISTROS"','"SENTIR LA MÚSICA"','"MOSTRADOR"'):
    self.assertIn(title,area)
+  self.assertIn("R.string.brand_voice_menu", MAIN)
   for target in ("openSense(SenseActivity.MODE_SOUND)","openSense(SenseActivity.MODE_SPEECH)","alarmsPage=true;render()","communicationPage=true;render()","timerPage=true;render()","AuroraSosActivity.class","RecordsActivity.class","AuroraMusicActivity.class","AuroraVoiceActivity.class","AuroraCounterActivity.class"):
    self.assertIn(target,area)
  def test_dark_fallback_and_vector_mural(self):

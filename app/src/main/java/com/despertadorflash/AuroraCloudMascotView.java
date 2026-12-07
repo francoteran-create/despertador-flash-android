@@ -33,7 +33,7 @@ public final class AuroraCloudMascotView extends View {
  public AuroraCloudMascotView(Context context){
   super(context);
   power=(PowerManager)context.getSystemService(Context.POWER_SERVICE);
-  setContentDescription("Nube AURORA en espera");
+  setContentDescription("Nube en espera");
   refreshMotion();
  }
  public void refreshMotion(){
@@ -62,7 +62,7 @@ public final class AuroraCloudMascotView extends View {
  private void updateDescription(){
   setContentDescription(event!=AuroraEventVisualPolicy.Event.NONE?
    AuroraEventVisualPolicy.accessibleName(event):
-   speaking?"Nube AURORA detectando voz":listening?"Nube AURORA escuchando":"Nube AURORA en espera");
+   speaking?"Nube detectando voz":listening?"Nube escuchando":"Nube en espera");
  }
  @Override protected void onAttachedToWindow(){
   super.onAttachedToWindow();attached=true;refreshMotion();

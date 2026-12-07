@@ -32,11 +32,13 @@ public final class AuroraVisualEngineView extends View {
  private final android.graphics.Rect visibleBounds=new android.graphics.Rect();
  private boolean lowPowerGraphics=false;
  private final PowerManager power;
+ private final String visualEngineTitle;
  private final Runnable nextFrame=new Runnable(){public void run(){invalidate();}};
  public AuroraVisualEngineView(Context context,int mode){
   super(context);
   this.mode=mode;this.prefs=context.getSharedPreferences("aurora",0);
   power=(PowerManager)context.getSystemService(Context.POWER_SERVICE);
+  visualEngineTitle=context.getString(R.string.brand_engine_display, context.getString(R.string.brand_name));
   // Hardware accelerated canvas where supported; avoid forcing a software bitmap layer.
   for(int i=0;i<starsX.length;i++){starsX[i]=random.nextFloat();starsY[i]=random.nextFloat();starsR[i]=.5f+random.nextFloat()*1.3f;}
   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -144,7 +146,7 @@ public final class AuroraVisualEngineView extends View {
    paint.setTextSize(w*.038f);paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
    paint.setColor(0xffe7efff);c.drawText(date,cx,cy+w*.129f,paint);
    paint.setTextSize(w*.027f);paint.setColor(0xffa0e5f0);
-   c.drawText("AURORA · VISUAL ENGINE",cx,h*.9f,paint);
+   c.drawText(visualEngineTitle,cx,h*.9f,paint);
   }else{
    paint.setStyle(Paint.Style.FILL);paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
    paint.setTextSize(w*.057f);paint.setColor(0xffe7faff);

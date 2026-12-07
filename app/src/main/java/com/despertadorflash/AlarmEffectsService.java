@@ -6,6 +6,7 @@ import android.os.*;
 
 /** Keeps the selected alarm effects alive independently of activity launch. */
 public final class AlarmEffectsService extends Service {
+ static final String CHANNEL="aurora_alarm_effects_428";
  public static final String STOP="com.despertadorflash.STOP_ALARM";
  public static volatile int activeId=-1;
  private final Handler handler=new Handler(Looper.getMainLooper());
@@ -38,18 +39,17 @@ public final class AlarmEffectsService extends Service {
   if(id<0||id>=5){stopSelf();return START_NOT_STICKY;}
   clearEffects();
   android.content.SharedPreferences p=getSharedPreferences("aurora",0);
-  String channel="aurora_alarm_effects_428";
   NotificationManager manager=getSystemService(NotificationManager.class);
   if(Build.VERSION.SDK_INT>=26){
-   NotificationChannel ch=new NotificationChannel(channel,"Alarmas AURORA 4.28",NotificationManager.IMPORTANCE_HIGH);
+   NotificationChannel ch=new NotificationChannel(CHANNEL,getString(R.string.brand_alarm_channel, getString(R.string.brand_name)),NotificationManager.IMPORTANCE_HIGH);
    ch.setSound(null,null);ch.enableVibration(false);ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
    manager.createNotificationChannel(ch);
   }
   Intent open=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("ring",true).putExtra("alarm_id",id);
   PendingIntent tap=PendingIntent.getActivity(this,1000+id,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   PendingIntent stop=PendingIntent.getService(this,6000,new Intent(this,AlarmEffectsService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-  Notification.Builder builder=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,channel):new Notification.Builder(this);
-  builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("AURORA · Despertador").setContentText("Es hora de despertar").setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC).setPriority(Notification.PRIORITY_MAX).setOngoing(true).setContentIntent(tap).setFullScreenIntent(tap,true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"DETENER",stop);
+  Notification.Builder builder=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
+  builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(getString(R.string.brand_alarm_title, getString(R.string.brand_name))).setContentText("Es hora de despertar").setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC).setPriority(Notification.PRIORITY_MAX).setOngoing(true).setContentIntent(tap).setFullScreenIntent(tap,true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"DETENER",stop);
   activeId=id;
   try{startForeground(2500,builder.build());}catch(RuntimeException ex){activeId=-1;android.util.Log.e("Aurora","No se pudo iniciar servicio de alarma",ex);stopSelf();return START_NOT_STICKY;}
   GestureTorch.yieldToAlarm();

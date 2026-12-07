@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -71,7 +72,18 @@ class AuroraEntryActivity : ComponentActivity() {
                             drawCircle(Brush.radialGradient(listOf(cyan.copy(alpha = glow), Color.Transparent),
                                 center = center, radius = size.minDimension * .46f), radius = size.minDimension * .46f)
                         }
-                        NeonLogo(stringResource(R.string.brand_logo_asset), Modifier.widthIn(max = 460.dp).fillMaxWidth(.9f), opening = true)
+                        val translated = booleanResource(R.bool.brand_show_translated_slogan)
+                        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            val logoWidth = minOf(460.dp, maxWidth * .9f, maxHeight * .82f)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                NeonLogo(stringResource(R.string.brand_logo_asset), Modifier.width(logoWidth),
+                                    announceSlogan = !translated)
+                                if (translated) {
+                                    Text(stringResource(R.string.brand_slogan), Modifier.padding(top = 10.dp),
+                                        color = yellow, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                        }
                     }
                 }
             }

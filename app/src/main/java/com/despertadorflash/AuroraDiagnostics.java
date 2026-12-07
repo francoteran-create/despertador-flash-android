@@ -18,7 +18,7 @@ public final class AuroraDiagnostics {
  public static String report(Context context){
   SharedPreferences p=context.getSharedPreferences("aurora",0);
   StringBuilder out=new StringBuilder();
-  out.append("AURORA - REPORTE TECNICO LOCAL\n");
+  out.append(context.getString(R.string.brand_local_report, context.getString(R.string.brand_name)));
   out.append("Fecha: ").append(new SimpleDateFormat("dd/MM/yyyy HH:mm",new Locale("es","AR")).format(new Date())).append("\n");
   out.append("Dispositivo: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n");
   out.append("Android SDK: ").append(Build.VERSION.SDK_INT).append("\n");

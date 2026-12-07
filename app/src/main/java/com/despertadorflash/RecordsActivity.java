@@ -63,7 +63,7 @@ public final class RecordsActivity extends Activity {
  private void refreshFolder(){
   Uri uri=destination.selectedFolder();
   folderStatus.setText(uri==null?
-    "Las conversaciones se guardan en AURORA. Elegí una carpeta para respaldarlas. Los sonidos no generan archivos.":
+    getString(R.string.brand_records_description, getString(R.string.brand_name)):
     "Carpeta externa configurada. Las conversaciones se copiarán al detenerlas.");
  }
  private void refresh(){
@@ -83,7 +83,7 @@ public final class RecordsActivity extends Activity {
  }
  private void openFile(File file){
   try{
-   ScrollView sc=new ScrollView(this);TextView display=txt(SenseHistory.read(file),16);display.setTextIsSelectable(true);display.setBackgroundColor(0xff101a2d);sc.addView(display);
+   ScrollView sc=new ScrollView(this);TextView display=txt(history.readForDisplay(file),16);display.setTextIsSelectable(true);display.setBackgroundColor(0xff101a2d);sc.addView(display);
    new AlertDialog.Builder(this).setTitle(SenseHistory.readableName(file)).setView(sc)
     .setNeutralButton("COPIAR A CARPETA",(d,w)->{
      if(destination.selectedFolder()==null){chooseFolder();return;}
@@ -96,7 +96,7 @@ public final class RecordsActivity extends Activity {
      });
     }).setNegativeButton("ELIMINAR REGISTRO",(d,w)->new AlertDialog.Builder(this)
      .setTitle("Eliminar este registro")
-     .setMessage("¿Borrar este archivo del almacenamiento interno de AURORA? Si lo copiaste a otra carpeta, esa copia no se eliminará.")
+     .setMessage(getString(R.string.brand_records_delete, getString(R.string.brand_name)))
      .setNegativeButton("CANCELAR",null)
      .setPositiveButton("ELIMINAR",(confirm,which)->{
       try{history.delete(file);refresh();Toast.makeText(this,"Registro local eliminado",Toast.LENGTH_SHORT).show();}
@@ -125,7 +125,7 @@ public final class RecordsActivity extends Activity {
     runOnUiThread(()->{
      if(isFinishing()||isDestroyed())return;
      refreshFolder();
-     showError("El respaldo no se completó: "+error.getMessage()+". Los originales permanecen en AURORA.");
+     showError("El respaldo no se completó: "+error.getMessage()+getString(R.string.brand_records_copy_failed_suffix, getString(R.string.brand_name)));
     });
    }
   });

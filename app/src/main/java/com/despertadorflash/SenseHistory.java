@@ -13,6 +13,7 @@ import java.util.*;
 public final class SenseHistory {
  private static final String FOLDER="aurora_sense";
  private final File folder;
+ private final String historyTitle;
  private final ArrayList<String> events=new ArrayList<>();
  private boolean active=false;
  private long started;
@@ -21,6 +22,7 @@ public final class SenseHistory {
  private boolean diskHealthy=true;
  public SenseHistory(Context context){
   folder=new File(context.getFilesDir(),FOLDER);
+  historyTitle=context.getString(R.string.brand_history_title, context.getString(R.string.brand_name));
   if(!folder.exists())folder.mkdirs();
  }
  private static String stamp(long time,String format){
@@ -33,6 +35,11 @@ public final class SenseHistory {
    filename=prefix+"_"+i+"_"+suffix+".txt";
   }
   return filename;
+ }
+ public String readForDisplay(File file) throws IOException{
+  String record=read(file);
+  String priorHeading="AURORA SENSE | ";
+  return record.startsWith(priorHeading)?historyTitle+" | "+record.substring(priorHeading.length()):record;
  }
  public synchronized void begin(String type){
   started=System.currentTimeMillis();
@@ -50,7 +57,7 @@ public final class SenseHistory {
    if(journal==null){
     String suffix=kind.equals("sonidos")?"SONIDOS":"CONVERSACION";
     String name=uniqueName(suffix);
-    String header="AURORA SENSE | "+(kind.equals("sonidos")?"Reconocimiento de sonidos":"Transcripción de conversación")+
+    String header=historyTitle+" | "+(kind.equals("sonidos")?"Reconocimiento de sonidos":"Transcripción de conversación")+
       "\nFecha: "+stamp(started,"dd/MM/yyyy")+"\nInicio: "+stamp(started,"HH:mm")+
       "\nResultados estimados por IA. No se guardó audio.";
     journal=new SessionJournal(folder,name,header);
@@ -80,7 +87,7 @@ public final class SenseHistory {
   File output=journal!=null?journal.file():new File(folder,uniqueName(suffix));
   try(FileOutputStream stream=new FileOutputStream(output,false)){
    StringBuilder text=new StringBuilder();
-   text.append("AURORA SENSE | ").append(kind.equals("sonidos")?"Reconocimiento de sonidos":"Transcripción de conversación").append("\n");
+   text.append(historyTitle).append(" | ").append(kind.equals("sonidos")?"Reconocimiento de sonidos":"Transcripción de conversación").append("\n");
    text.append("Fecha: ").append(stamp(started,"dd/MM/yyyy")).append("\n");
    text.append("Inicio: ").append(stamp(started,"HH:mm")).append("\n");
    text.append("Finalización: ").append(stamp(System.currentTimeMillis(),"HH:mm")).append("\n");

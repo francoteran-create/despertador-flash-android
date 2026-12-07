@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -20,9 +21,10 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun NeonHeader(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
+    val backDescription = stringResource(R.string.brand_back, stringResource(R.string.brand_name))
     Row(Modifier.fillMaxWidth().heightIn(min = 58.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onBack, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .semantics { contentDescription = "Volver a AURORA" }) { Text("‹", color = cyan, fontSize = 27.sp) }
+            .semantics { contentDescription = backDescription }) { Text("‹", color = cyan, fontSize = 27.sp) }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, color = cyan, fontFamily = graffiti, fontSize = 22.sp, modifier = Modifier.semantics { heading() })
         }

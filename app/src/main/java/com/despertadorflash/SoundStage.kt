@@ -114,6 +114,7 @@ internal fun SoundStageScreen(
     spectrum: State<MusicSpectrum.Result?>, signalPresent: Boolean, speakerMode: Boolean = false,
     painted: () -> Runnable? = { null }, action: (String) -> Unit
 ) {
+    val backDescription = stringResource(R.string.brand_back, stringResource(R.string.brand_name))
     MaterialTheme(colorScheme = stageColors) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
@@ -122,10 +123,10 @@ internal fun SoundStageScreen(
                     Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
                         TextButton(onClick = { action("back") },
                             modifier = Modifier.align(Alignment.CenterStart).sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = "Volver a AURORA" }) {
+                                .semantics { contentDescription = backDescription }) {
                             Text("‹", color = cyan, fontSize = 27.sp)
                         }
-                        NeonLogo(stringResource(R.string.brand_logo_asset), Modifier.width(111.dp))
+                        NeonLogo(stringResource(R.string.brand_logo_asset), Modifier.width(44.dp))
                         ExperimentalSpeakerControl(speakerMode, Modifier.align(Alignment.CenterEnd)) { action("speaker") }
                     }
                     if (speakerMode) Text(stringResource(R.string.capture_route_hint), color = yellow,
@@ -190,7 +191,7 @@ internal fun NeonSpeakerIcon(tint: Color, modifier: Modifier = Modifier) {
 }
 
 internal const val SOUND_APPROXIMATION_WARNING =
-    "El reconocimiento de sonidos es aproximado y puede cometer errores. No confíes exclusivamente en AURORA para tu seguridad o situaciones de emergencia."
+    "El reconocimiento de sonidos es aproximado y puede cometer errores. No confíes exclusivamente en la app para tu seguridad o situaciones de emergencia."
 
 @Composable
 internal fun SoundApproximationNotice(modifier: Modifier = Modifier, inGame: Boolean = false) {

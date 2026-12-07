@@ -43,7 +43,7 @@ internal class SoundLabComparison(private val sensitivity: Int) {
         if (label == null) {
             if (updated && original in setOf("Glass", "Breaking") && "POSIBLE ROTURA O IMPACTO" in evidence)
                 return "Evidencia combinada · rotura o impacto"
-            return "Sin categoría confiable en AURORA"
+            return "Sin categoría confiable en la app"
         }
         if (label !in evidence) return "$label · reemplazada por una clase más específica"
         if (score < evidence.getValue(label)) return "$label · agrupada con una clase de mayor puntuación"
