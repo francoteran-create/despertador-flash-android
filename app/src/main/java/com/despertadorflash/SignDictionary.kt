@@ -23,8 +23,10 @@ internal interface SignDictionaryStore {
     fun save(dictionary: SignDictionary)
 }
 
-internal class PrivateSignDictionary(context: Context) : SignDictionaryStore {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "personal_signs.dat"))
+internal class PrivateSignDictionary(
+    context: Context, fileName: String = "personal_signs.dat"
+) : SignDictionaryStore {
+    private val file = AtomicFile(File(context.noBackupFilesDir, fileName))
 
     override fun load(): SignDictionary = try {
         file.openRead().use(SignDictionaryCodec::read)

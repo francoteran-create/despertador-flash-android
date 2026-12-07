@@ -46,30 +46,40 @@ import kotlinx.coroutines.withContext
 class GestureControlActivity : ComponentActivity() {
     private val preferences by lazy { GesturePreferences(this) }
     private val actions by lazy { GestureActions(this) }
+    private val personalStore by lazy { PersonalGestureProfiles(PrivateSignDictionary(this, "personal_gestures.dat")) }
+    private var examples = emptyMap<String, List<List<SignFrame>>>()
+    private var storageAvailable by mutableStateOf(true)
     private var camera by mutableStateOf<GestureCamera?>(null)
     private var confirmation = GestureConfirmation(650)
-    private var test by mutableStateOf(true)
+    private var test by mutableStateOf(false)
     private var back by mutableStateOf(false)
     private var sensitivity by mutableIntStateOf(1)
     private var hold by mutableIntStateOf(650)
     private var vibration by mutableStateOf(true)
-    private var bindings by mutableStateOf<Map<HandCommand, GestureBinding>>(emptyMap())
-    private var gesture by mutableStateOf<HandCommand?>(null)
+    private var bindings by mutableStateOf<Map<GestureCommand, GestureBinding>>(emptyMap())
+    private var gesture by mutableStateOf<GestureCommand?>(null)
     private var tracks by mutableStateOf(emptyList<FloatArray>())
-    private var handCount by mutableIntStateOf(0)
     private var confidence by mutableIntStateOf(0)
     private var progress by mutableFloatStateOf(0f)
     private var lowerHand by mutableStateOf(false)
     private var latencyMs by mutableLongStateOf(0)
     private var status by mutableStateOf("Cámara apagada")
     private var latestAction by mutableStateOf("")
+    private var lastGesture by mutableStateOf("")
+    private var teaching by mutableStateOf(false)
+    private var teachName by mutableStateOf("")
+    private var trainingName by mutableStateOf<String?>(null)
+    private var trainingStarted: Long? = null
+    private val trainingFrames = ArrayDeque<SignFrame>()
+    private var saving by mutableStateOf(false)
+    private var deleting by mutableStateOf<PersonalHandCommand?>(null)
     private var closing by mutableStateOf(false)
     private var commandInProgress = false
     private var generation = 0
     private var sessionWatch: Job? = null
     private var lastFrameAt = 0L
 
-    private var editing by mutableStateOf<HandCommand?>(null)
+    private var editing by mutableStateOf<GestureCommand?>(null)
     private var choosingApp by mutableStateOf(false)
     private var choicesLoading by mutableStateOf(false)
     private var installedApps by mutableStateOf(emptyList<GestureActions.LauncherApp>())
@@ -79,7 +89,10 @@ class GestureControlActivity : ComponentActivity() {
     private var contactMessage by mutableStateOf("")
     private var canAdjustBrightness by mutableStateOf(false)
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it) startSession() else status = "Autorizá Cámara en Ajustes de Android para iniciar."
+        if (it) startSession() else {
+            trainingName = null
+            status = "Autorizá Cámara en Ajustes de Android para iniciar."
+        }
     }
     private val contactsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) readFavorites() else contactMessage = "El permiso de contactos quedó desactivado."
@@ -88,10 +101,14 @@ class GestureControlActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        bindings = HandCommand.entries.associateWith(preferences::binding)
+        val stored = runCatching(personalStore::load)
+        examples = stored.getOrDefault(emptyMap())
+        storageAvailable = stored.isSuccess
+        bindings = (HandCommand.entries + examples.keys.map(::PersonalHandCommand)).associateWith(preferences::binding)
         back = preferences.backCamera
         hold = preferences.holdMs
         sensitivity = preferences.sensitivity
+        vibration = preferences.vibration
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = cyan, background = Color.Black, surface = nearBlack)) {
                 Surface(Modifier.fillMaxSize()) { ControlScreen() }
@@ -124,14 +141,16 @@ class GestureControlActivity : ComponentActivity() {
         }
     }
 
-    private fun startRequested() {
+    private fun startRequested(testOnly: Boolean = false) {
+        test = testOnly
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startSession()
         else cameraPermission.launch(Manifest.permission.CAMERA)
     }
 
     private fun startSession() {
-        if (isFinishing || camera != null || closing) return
+        if (isFinishing || camera != null || closing || saving) return
         if (AlarmEffectsService.activeId >= 0) {
+            trainingName = null
             status = "Esperá a que termine la alarma para usar Control gestual."
             return
         }
@@ -140,10 +159,13 @@ class GestureControlActivity : ComponentActivity() {
         generation++
         commandInProgress = false
         latestAction = ""
-        val needsBack = !test && bindings.values.any { it.enabled && it.action.usesTorch }
-        val rear = back || needsBack
-        status = if (rear) "Abriendo cámara trasera…" else "Abriendo cámara frontal…"
-        camera = GestureCamera(this, rear, thresholds[sensitivity], ::observe) { error ->
+        lastGesture = ""
+        val capture = trainingName != null
+        val allowTorch = !test && !capture && bindings.values.any { it.enabled && it.action.usesTorch }
+        val candidates = examples.filterKeys { test || bindings[PersonalHandCommand(it)]?.enabled == true }
+        val matcher = if (capture || candidates.isEmpty()) null else PersonalSignPackage().apply { restore(candidates) }
+        status = if (back) "Abriendo cámara trasera…" else "Abriendo cámara frontal…"
+        camera = GestureCamera(this, back, thresholds[sensitivity], matcher, capture, allowTorch, ::observe) { error ->
             stopSession()
             status = error
         }
@@ -154,7 +176,7 @@ class GestureControlActivity : ComponentActivity() {
                 if (camera == null) break
                 val reason = when {
                     AlarmEffectsService.activeId >= 0 -> "Control gestual detenido para dar prioridad a la alarma."
-                    SystemClock.elapsedRealtime() - lastFrameAt > 8000 -> "La cámara no entregó cuadros. Tocá INICIAR para reintentar."
+                    SystemClock.elapsedRealtime() - lastFrameAt > 8000 -> "La cámara no entregó cuadros. Volvé a iniciar para reintentar."
                     else -> null
                 }
                 if (reason != null) {
@@ -171,9 +193,11 @@ class GestureControlActivity : ComponentActivity() {
         sessionWatch?.cancel()
         sessionWatch = null
         commandInProgress = false
+        trainingName = null
+        trainingStarted = null
+        trainingFrames.clear()
         gesture = null
         tracks = emptyList()
-        handCount = 0
         progress = 0f
         lowerHand = false
         confidence = 0
@@ -182,34 +206,147 @@ class GestureControlActivity : ComponentActivity() {
         if (prior != null) prior.close(afterRelease) else afterRelease?.invoke(true)
     }
 
+    private fun switchCamera() {
+        if (closing || saving) return
+        back = !back
+        preferences.backCamera = back
+        if (camera == null) return
+        closing = true
+        val name = trainingName
+        val run = ++generation
+        stopSession { released ->
+            if (generation != run) return@stopSession
+            closing = false
+            if (released && hasWindowFocus() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                trainingName = name
+                startSession()
+            } else status = "Cámara apagada. Volvé a iniciar cuando Android libere la cámara anterior."
+        }
+    }
+
+    private fun commandName(command: GestureCommand): String = when (command) {
+        is HandCommand -> getString(command.title)
+        is PersonalHandCommand -> command.name
+    }
+
     private fun observe(frame: GestureFrame) {
         if (camera == null || !hasWindowFocus() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         lastFrameAt = SystemClock.elapsedRealtime()
         tracks = frame.tracks
-        gesture = frame.gesture
-        handCount = frame.hands
-        confidence = (frame.confidence * 100).toInt().coerceIn(0, 100)
         latencyMs = frame.inferenceMs
-        status = when (frame.hands) {
-            0 -> "Mostrá una mano a la cámara"
-            1 -> if (frame.gesture != null) "Gesto detectado" else "Mano detectada · ajustá el gesto"
-            else -> "Mostrá una sola mano"
-        }
         if (AlarmEffectsService.activeId >= 0) {
             stopSession()
             status = "Control gestual detenido para dar prioridad a la alarma."
             return
         }
-        val recent = SystemClock.elapsedRealtime() - frame.at <= 450L
-        val result = confirmation.update(frame.gesture.takeIf { recent }, frame.hands, frame.at)
+        val recent = lastFrameAt - frame.at <= 450L
+        if (!recent) return
+        val target = trainingName
+        if (target != null) {
+            observeTraining(frame, target)
+            return
+        }
+        val selected = selectGesture(frame.gesture, frame.personal, bindings, test)
+        gesture = selected.command ?: if (selected.ambiguous) null else frame.gesture ?: frame.personal
+        confidence = (frame.confidence * 100).toInt().coerceIn(0, 100)
+        status = when {
+            frame.hands == 0 -> "Mostrá una mano a la cámara"
+            frame.hands > 1 -> "Mostrá una sola mano"
+            selected.ambiguous -> "Dos gestos coinciden. Desactivá uno para evitar una acción accidental."
+            selected.command != null -> "Gesto detectado"
+            frame.gesture != null || frame.personal != null -> "Gesto sin acción habilitada"
+            else -> "Mano detectada · ajustá el gesto"
+        }
+        val result = confirmation.update(selected.command, frame.hands, frame.at)
         progress = result.progress
         lowerHand = result.lowerHand
         val command = result.confirmed ?: return
+        lastGesture = commandName(command)
+        if (test) {
+            latestAction = "PRUEBA · gesto confirmado"
+            return
+        }
         val binding = bindings[command] ?: return
+        if (binding.enabled && binding.action != GestureAction.NONE && !commandInProgress) runAction(binding)
+    }
+
+    private fun captureTeaching() {
+        val name = teachName.trim()
         when {
-            test -> latestAction = "PRUEBA · ${getString(command.title)} confirmado"
-            !binding.enabled || binding.action == GestureAction.NONE -> latestAction = "Gesto confirmado · sin acción habilitada"
-            !commandInProgress -> runAction(binding)
+            !storageAvailable -> status = "No se pudo leer el archivo privado de gestos."
+            examples.size >= PersonalGestureProfiles.maxProfiles -> status = "Alcanzaste el máximo de 24 gestos personales."
+            name.isEmpty() -> status = "Escribí un nombre para el gesto."
+            examples.keys.any { it.equals(name, ignoreCase = true) } -> status = "Ya existe un gesto con ese nombre."
+            else -> {
+                trainingName = name
+                startRequested(testOnly = true)
+            }
+        }
+    }
+
+    private fun observeTraining(frame: GestureFrame, name: String) {
+        val started = trainingStarted ?: frame.at.also { trainingStarted = it }
+        if (frame.at - started > 6500) {
+            stopManually()
+            status = "Faltó una muestra estable. Probá con una sola mano y sostené la pose."
+            return
+        }
+        val pose = frame.pose
+        if (pose == null) {
+            trainingFrames.clear()
+            status = "Mostrá una sola mano completa."
+            progress = 0f
+            return
+        }
+        if (trainingFrames.lastOrNull()?.let { pose.time - it.time > 380 } == true) trainingFrames.clear()
+        trainingFrames.addLast(pose)
+        while (pose.time - trainingFrames.first().time > 1050) trainingFrames.removeFirst()
+        val elapsed = pose.time - trainingFrames.first().time
+        progress = (elapsed / 650f).coerceIn(0f, .99f)
+        status = "Sostené la pose para guardarla."
+        GesturePose.sample(trainingFrames.toList())?.let { saveTeaching(name, it) }
+    }
+
+    private fun saveTeaching(name: String, pose: SignFrame) {
+        stopManually()
+        saving = true
+        status = "Guardando el gesto…"
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { personalStore.add(name, pose) } }
+            saving = false
+            val stored = result.getOrNull()
+            if (stored == null) {
+                status = "No se pudo guardar el gesto. Podés volver a intentarlo."
+                return@launch
+            }
+            val command = PersonalHandCommand(name)
+            preferences.remove(command)
+            examples = stored
+            bindings = bindings + (command to GestureBinding())
+            latestAction = "Gesto guardado · elegí su acción"
+            lastGesture = name
+            status = "Cámara apagada"
+            teaching = false
+            teachName = ""
+            if (hasWindowFocus() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) editing = command
+        }
+    }
+
+    private fun deleteGesture(command: PersonalHandCommand) {
+        deleting = null
+        saving = true
+        lifecycleScope.launch {
+            val stored = withContext(Dispatchers.IO) { runCatching { personalStore.delete(command.name) } }.getOrNull()
+            saving = false
+            if (stored == null) {
+                latestAction = "No se pudo quitar el gesto."
+                return@launch
+            }
+            examples = stored
+            preferences.remove(command)
+            bindings = bindings - command
+            latestAction = "Gesto eliminado"
+            lastGesture = ""
         }
     }
 
@@ -286,7 +423,7 @@ class GestureControlActivity : ComponentActivity() {
         }
     }
 
-    private fun editBinding(command: HandCommand, binding: GestureBinding) {
+    private fun editBinding(command: GestureCommand, binding: GestureBinding) {
         preferences.save(command, binding)
         bindings = bindings + (command to binding)
     }
@@ -307,25 +444,34 @@ class GestureControlActivity : ComponentActivity() {
 
     @Composable private fun ControlScreen() {
         val feed = camera
-        val locked = feed != null || closing
+        val locked = feed != null || closing || saving
         val viewContext = LocalContext.current
+        val scroll = rememberScrollState()
+        LaunchedEffect(teaching, feed) { if (teaching || feed != null) scroll.scrollTo(0) }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp)) {
             NeonHeader(stringResource(R.string.gesture_control), ::finish)
+            Button(onClick = { startRequested() }, enabled = !locked && !teaching,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("ACTIVAR CONTROL GESTUAL") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = ::startRequested, enabled = !locked, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text("INICIAR") }
-                OutlinedButton(onClick = ::stopManually, enabled = !closing && feed != null,
-                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text("DETENER") }
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(R.string.gesture_test_mode), style = MaterialTheme.typography.titleMedium)
-                    val modeLabel = stringResource(R.string.gesture_test_mode)
-                    Switch(checked = test, enabled = !locked, onCheckedChange = { test = it; latestAction = "" },
-                        modifier = Modifier.semantics { contentDescription = modeLabel })
+                OutlinedButton(onClick = ::switchCamera, enabled = !closing && !saving,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text(if (back) "CÁMARA TRASERA" else "CÁMARA FRONTAL")
                 }
-                Text(stringResource(if (test) R.string.gesture_test_hint else R.string.gesture_live_hint))
+                OutlinedButton(onClick = ::stopManually, enabled = !closing && feed != null,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("DETENER") }
+            }
+            Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!teaching) Text(stringResource(if (test && feed != null) R.string.gesture_test_hint else R.string.gesture_live_hint))
+                if (teaching && !locked) {
+                    OutlinedTextField(teachName, { teachName = it.take(PersonalGestureProfiles.maxName) },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Nombre del gesto") })
+                    Text("Mostrá una mano y sostené una pose breve. Después elegí qué acción querés ejecutar.")
+                    Button(onClick = ::captureTeaching, enabled = teachName.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("CAPTURAR Y GUARDAR") }
+                    TextButton(onClick = { teaching = false; teachName = ""; status = "Cámara apagada" },
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("CANCELAR") }
+                }
                 if (feed != null) {
                     Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f)
                         .background(Color(0xFF101422)), contentAlignment = Alignment.Center) {
@@ -342,34 +488,44 @@ class GestureControlActivity : ComponentActivity() {
                 }
                 Text(if (closing) "Cerrando cámara…" else status, color = cyan)
                 gesture?.let { current ->
-                    Text(stringResource(current.title), style = MaterialTheme.typography.headlineLarge, color = cyan,
+                    Text(commandName(current), style = MaterialTheme.typography.headlineLarge, color = cyan,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    Text("Puntuación $confidence% · análisis ${latencyMs} ms", style = MaterialTheme.typography.bodySmall)
+                    val timing = "Análisis ${latencyMs} ms"
+                    Text(if (current is HandCommand) "Puntuación $confidence% · $timing" else timing,
+                        style = MaterialTheme.typography.bodySmall)
                 }
                 if (feed != null && (progress > 0f || lowerHand)) {
                     if (lowerHand) Text("Retirá la mano para habilitar otro comando.", color = yellow)
                     else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 }
-                if (latestAction.isNotEmpty()) Text(latestAction, color = yellow,
+                if (latestAction.isNotEmpty()) Text(
+                    if (lastGesture.isEmpty()) latestAction else "$lastGesture · $latestAction", color = yellow,
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                if (!locked) SettingsPanel()
+                if (!locked && !teaching) SettingsPanel()
             }
         }
         editing?.let { command ->
             if (choosingApp) AppsDialog(command) else BindingDialog(command)
         }
         if (showingFavorites) ContactsDialog()
+        deleting?.let { command ->
+            AlertDialog(onDismissRequest = { deleting = null }, title = { Text("¿Eliminar «${command.name}»?") },
+                confirmButton = { TextButton(onClick = { deleteGesture(command) }) { Text("ELIMINAR") } },
+                dismissButton = { TextButton(onClick = { deleting = null }) { Text("CANCELAR") } })
+        }
     }
 
     @Composable private fun SettingsPanel() {
         HorizontalDivider()
         Text("Configuración de gestos", style = MaterialTheme.typography.titleLarge)
-        Text(if (back) "Cámara trasera" else "Cámara frontal")
-        OutlinedButton(onClick = { back = !back; preferences.backCamera = back },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("CAMBIAR CÁMARA") }
+        OutlinedButton(onClick = { teaching = true }, enabled = storageAvailable,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("ENSEÑAR GESTO") }
+        TextButton(onClick = { startRequested(testOnly = true) },
+            modifier = Modifier.heightIn(min = 48.dp)) { Text("MODO PRUEBA") }
+        if (!storageAvailable) Text("No se pudo leer el archivo privado de gestos personales.", color = yellow)
         if (bindings.values.any { it.enabled && it.action.usesTorch }) {
-            Text("Las sesiones con linterna usan la cámara trasera. La linterna se libera al detener la cámara.")
+            Text("La linterna con cámara frontal depende del teléfono. Podés elegir la cámara trasera si Android la bloquea.")
         }
         Text("Confirmación · $hold ms")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -388,15 +544,14 @@ class GestureControlActivity : ComponentActivity() {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Vibración de confirmación")
-            Switch(checked = vibration, onCheckedChange = { vibration = it },
+            Switch(checked = vibration, onCheckedChange = { vibration = it; preferences.vibration = it },
                 modifier = Modifier.semantics { contentDescription = "Vibración de confirmación" })
         }
-        HandCommand.entries.forEach { command ->
-            val binding = bindings[command] ?: GestureBinding()
+        bindings.forEach { (command, binding) ->
             OutlinedButton(onClick = { editing = command },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 val detail = if (binding.enabled) binding.appLabel ?: stringResource(binding.action.title) else "Desactivado"
-                Text("${stringResource(command.title)} · $detail")
+                Text("${commandName(command)} · $detail")
             }
         }
         if (!canAdjustBrightness && bindings.values.any { it.action == GestureAction.BRIGHT_UP || it.action == GestureAction.BRIGHT_DOWN }) {
@@ -406,10 +561,10 @@ class GestureControlActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun BindingDialog(command: HandCommand) {
+    @Composable private fun BindingDialog(command: GestureCommand) {
         val binding = bindings[command] ?: GestureBinding()
         AlertDialog(onDismissRequest = { editing = null },
-            title = { Text(stringResource(command.title)) },
+            title = { Text(commandName(command)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 370.dp)) {
                     item {
@@ -419,6 +574,10 @@ class GestureControlActivity : ComponentActivity() {
                                 Text(if (binding.enabled) "DESACTIVAR ESTE GESTO" else "ACTIVAR ESTE GESTO")
                             }
                         }
+                    }
+                    if (command is PersonalHandCommand) item {
+                        TextButton(onClick = { editing = null; deleting = command },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("ELIMINAR GESTO") }
                     }
                     items(GestureAction.entries) { action ->
                         TextButton(onClick = {
@@ -433,7 +592,7 @@ class GestureControlActivity : ComponentActivity() {
             }, confirmButton = { TextButton(onClick = { editing = null }) { Text("CERRAR") } })
     }
 
-    @Composable private fun AppsDialog(command: HandCommand) {
+    @Composable private fun AppsDialog(command: GestureCommand) {
         var filter by remember { mutableStateOf("") }
         AlertDialog(onDismissRequest = { choosingApp = false }, title = { Text("Aplicaciones instaladas") },
             text = {

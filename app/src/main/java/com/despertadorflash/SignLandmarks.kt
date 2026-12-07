@@ -71,7 +71,7 @@ private data class HandCandidate(
     val side: String?, val confidence: Float, val features: FloatArray, val points: FloatArray
 )
 
-private fun handFeatures(hand: List<NormalizedLandmark>, aspect: Float, centerX: Float,
+internal fun handFeatures(hand: List<NormalizedLandmark>, aspect: Float, centerX: Float,
                          centerY: Float, width: Float): FloatArray? {
     if (hand.size != 21 || hand.any { !it.x().isFinite() || !it.y().isFinite() || !it.z().isFinite() }) return null
     val wrist = hand[0]

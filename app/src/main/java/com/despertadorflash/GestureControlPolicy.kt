@@ -2,7 +2,15 @@ package com.despertadorflash
 
 import androidx.annotation.StringRes
 
-internal enum class HandCommand(val category: String, @StringRes val title: Int) {
+internal sealed interface GestureCommand {
+    val preferenceKey: String
+}
+
+internal data class PersonalHandCommand(val name: String) : GestureCommand {
+    override val preferenceKey get() = "personal:$name"
+}
+
+internal enum class HandCommand(val category: String, @StringRes val title: Int) : GestureCommand {
     FIST("Closed_Fist", R.string.gesture_fist),
     PALM("Open_Palm", R.string.gesture_palm),
     INDEX("Pointing_Up", R.string.gesture_index),
@@ -10,6 +18,8 @@ internal enum class HandCommand(val category: String, @StringRes val title: Int)
     THUMB_UP("Thumb_Up", R.string.gesture_thumb_up),
     VICTORY("Victory", R.string.gesture_victory),
     LOVE("ILoveYou", R.string.gesture_love);
+
+    override val preferenceKey get() = name
 
     companion object {
         fun fromCategory(value: String) = entries.firstOrNull { it.category == value }
@@ -47,16 +57,16 @@ internal data class GestureBinding(
 
 /** A held sign runs once. Low confidence is inconclusive; only an observed empty frame releases it. */
 internal class GestureConfirmation(private val holdMs: Long) {
-    private var candidate: HandCommand? = null
+    private var candidate: GestureCommand? = null
     private var started = 0L
     private var lastFrame: Long? = null
     private var observations = 0
     private var waitingForRelease = false
     private var emptySince: Long? = null
 
-    data class Result(val progress: Float, val confirmed: HandCommand?, val lowerHand: Boolean)
+    data class Result(val progress: Float, val confirmed: GestureCommand?, val lowerHand: Boolean)
 
-    fun update(gesture: HandCommand?, hands: Int, at: Long): Result {
+    fun update(gesture: GestureCommand?, hands: Int, at: Long): Result {
         val previous = lastFrame
         lastFrame = at
         val interrupted = previous != null && (at <= previous || at - previous > 430)
@@ -89,5 +99,25 @@ internal class GestureConfirmation(private val holdMs: Long) {
         waitingForRelease = true
         emptySince = null
         return Result(1f, gesture, true)
+    }
+}
+
+/** Filtering first lets an enabled gesture take precedence over an inactive lookalike. */
+internal data class GestureSelection(val command: GestureCommand?, val ambiguous: Boolean = false)
+
+internal fun selectGesture(
+    builtIn: HandCommand?,
+    personal: PersonalHandCommand?,
+    bindings: Map<GestureCommand, GestureBinding>,
+    test: Boolean
+): GestureSelection {
+    val candidates = listOfNotNull(builtIn, personal).filter { it is HandCommand || it in bindings }
+    val enabled = candidates.filter { bindings[it]?.enabled == true }
+    return when {
+        enabled.size > 1 -> GestureSelection(null, ambiguous = true)
+        enabled.size == 1 -> GestureSelection(enabled.single())
+        test && candidates.size > 1 -> GestureSelection(null, ambiguous = true)
+        test -> GestureSelection(candidates.singleOrNull())
+        else -> GestureSelection(null)
     }
 }
