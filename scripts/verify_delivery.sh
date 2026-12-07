@@ -8,7 +8,7 @@ tools="${ANDROID_HOME:?Definí ANDROID_HOME}/build-tools/35.0.0"
 badging=$("$tools/aapt" dump badging "$apk")
 grep -F "package: name='com.despertadorflash.beta427'" <<< "$badging"
 brand=$(sed -n 's/^commercialName=//p' config/branding.properties)
-grep -F "application-label:'${brand} 4.55 BETA'" <<< "$badging"
+grep -F "application-label:'${brand} 4.56 BETA'" <<< "$badging"
 grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
 grep -Fx "sdkVersion:'24'" <<< "$badging"
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
@@ -25,6 +25,7 @@ grep -Fx "assets/sign/hand_landmarker.task" <<< "$entries"
 grep -Fx "assets/sign/packages/ase/model.tflite" <<< "$entries"
 python3 - "$apk" <<'PYVERIFY'
 import hashlib
+import io
 import json
 import sys
 from zipfile import ZipFile
@@ -36,6 +37,17 @@ with ZipFile(sys.argv[1]) as package:
     assert len(model) == manifest["bytes"] and hashlib.sha256(model).hexdigest() == manifest["sha256"]
     assert b"CC BY 4.0" in package.read(prefix + "NOTICE.txt")
     print(f"Alfabeto ASL LiteRT verificado: {len(model)} bytes")
+    gesture = package.read("assets/gestures/gesture_recognizer.task")
+    assert hashlib.sha256(gesture).hexdigest() == "97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482"
+    assert package.read("assets/gestures/NOTICE.txt")
+    with ZipFile(io.BytesIO(gesture)) as task:
+        head = task.read("hand_gesture_recognizer.task")
+    with ZipFile(io.BytesIO(head)) as classifier:
+        weights = classifier.read("canned_gesture_classifier.tflite")
+    with ZipFile(io.BytesIO(weights)) as metadata:
+        names = metadata.read("labels.txt").decode().splitlines()
+    assert names == ["None", "Closed_Fist", "Open_Palm", "Pointing_Up", "Thumb_Down", "Thumb_Up", "Victory", "ILoveYou"]
+    print(f"Gesture Recognizer verificado: {len(gesture)} bytes y 7 gestos")
 PYVERIFY
 grep -Fx "lib/arm64-v8a/libtensorflowlite_jni.so" <<< "$entries"
 sha256sum "$apk"

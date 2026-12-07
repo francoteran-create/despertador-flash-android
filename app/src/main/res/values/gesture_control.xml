@@ -1,0 +1,33 @@
+<resources>
+    <string name="gesture_control">CONTROL GESTUAL</string>
+    <string name="gesture_fist">Puño cerrado</string>
+    <string name="gesture_palm">Mano abierta</string>
+    <string name="gesture_index">Índice arriba</string>
+    <string name="gesture_thumb_down">Pulgar abajo</string>
+    <string name="gesture_thumb_up">Pulgar arriba</string>
+    <string name="gesture_victory">Victoria</string>
+    <string name="gesture_love">Te quiero</string>
+    <string name="gesture_unassigned">Sin acción</string>
+    <string name="gesture_torch_toggle">Alternar linterna</string>
+    <string name="gesture_torch_on">Encender linterna</string>
+    <string name="gesture_torch_off">Apagar linterna</string>
+    <string name="gesture_open_app">Abrir una aplicación instalada</string>
+    <string name="gesture_whatsapp">Abrir WhatsApp</string>
+    <string name="gesture_camera">Abrir cámara</string>
+    <string name="gesture_gallery">Abrir galería</string>
+    <string name="gesture_volume_up">Subir volumen multimedia</string>
+    <string name="gesture_volume_down">Bajar volumen multimedia</string>
+    <string name="gesture_volume_mute">Silenciar multimedia</string>
+    <string name="gesture_volume_unmute">Restaurar sonido multimedia</string>
+    <string name="gesture_bright_up">Subir brillo</string>
+    <string name="gesture_bright_down">Bajar brillo</string>
+    <string name="gesture_contacts">Abrir contactos favoritos</string>
+    <string name="gesture_sound">Activar Escuchar</string>
+    <string name="gesture_speech">Activar Transcripción</string>
+    <string name="gesture_counter">Abrir Mostrador</string>
+    <string name="gesture_assistant">Abrir Asistente IA</string>
+    <string name="gesture_test_mode">Modo PRUEBA</string>
+    <string name="gesture_test_hint">Los gestos se muestran en pantalla. Las acciones se mantienen desactivadas.</string>
+    <string name="gesture_live_hint">Mostrá una mano y sostené el gesto. Retirá la mano para habilitar otro comando.</string>
+    <string name="gesture_suspended_signs">Traductor de señas</string>
+</resources>

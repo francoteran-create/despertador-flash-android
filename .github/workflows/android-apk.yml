@@ -39,7 +39,7 @@ jobs:
             https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite \
             --output app/src/main/assets/yamnet.tflite
           echo "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf  app/src/main/assets/yamnet.tflite" | sha256sum -c -
-      - name: Preparar detector visual local con hash fijado
+      - name: Preparar modelos visuales locales con hash fijado
         run: bash scripts/prepare_sign_model.sh
       - name: Ejecutar pruebas Python
         run: |
@@ -58,8 +58,8 @@ jobs:
           python3 scripts/build_delivery.py --branch "$AURORA_BRANCH"
       - uses: actions/upload-artifact@v4
         with:
-          name: AURORA-4.55-ARM64
-          path: dist/AURORA_4_55_ARM64.zip
+          name: AURORA-4.56-ARM64
+          path: dist/AURORA_4_56_ARM64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30

@@ -58,7 +58,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
         paragraph("AURORA | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.55 · Alfabeto manual ASL",small),
+        paragraph("Estado compilado, pruebas y próximos pasos | Beta 4.56 · Control gestual",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -70,7 +70,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         ("Paquete independiente","com.despertadorflash.beta427"),
         ("Repositorio",REPO),
         ("Rama de trabajo",branch),
-        ("Base de esta beta","cc1bee9 · AURORA 4.54"),
+        ("Base de esta beta","be0782a · AURORA 4.55"),
         ("Rama auditada de 4.33",AUDITED_BRANCH),
         ("Commit exacto",commit),
         ("Instalador","Solo ARM64 / 64 bits - Galaxy S9+"),
@@ -91,17 +91,22 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     story.append(table)
     current_bytes = apk.stat().st_size
     reduction = (1 - current_bytes / BASE_APK_BYTES) * 100
-    delta = current_bytes - 127_865_237
-    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de la APK ARM64 local 4.54: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
+    delta = current_bytes - 126_886_635
+    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Diferencia respecto de la APK ARM64 local 4.55: {delta:+,} bytes. Reducción frente a 4.35 local: {reduction:.2f}%.")
     add("Derivados WebP de 720 × 900, calidad 94 con conversión Sharp YUV. Los 32 originales de 1080 × 1350 quedan en el commit base db8ed5d. Comparación digital a 432 × 540 sobre el contenido: PSNR mínimo 34,27 dB y mediana 36,17 dB.")
     add("R8 y resource shrinking se evaluaron por composición. DEX, tabla y recursos sumaban cerca de 13,5 MB antes del piloto, mientras que las bibliotecas nativas ocupaban 69,6 MB. La entrega conserva el empaquetado probado de los motores. Se requiere validación Android de JNI, traducción, OCR y audio antes de activar shrinking.")
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
     add("Pendiente ejecutar las pruebas instrumentadas y validar el perfil, TalkBack y el hardware en Samsung Galaxy S9+ con Android 10.")
-    repair = (ROOT / "docs/master-alfabeto-4.55.md").read_text(encoding="utf-8")
+    repair = (ROOT / "docs/master-gestos-4.56.md").read_text(encoding="utf-8")
     repair_heading, *repair_paragraphs = repair.strip().split("\n\n")
     head(repair_heading.removeprefix("# "))
     for evidence_paragraph in repair_paragraphs:
+        add(evidence_paragraph)
+    alphabet = (ROOT / "docs/master-alfabeto-4.55.md").read_text(encoding="utf-8")
+    alphabet_heading, *alphabet_paragraphs = alphabet.strip().split("\n\n")
+    head(alphabet_heading.removeprefix("# ") + " | Histórico")
+    for evidence_paragraph in alphabet_paragraphs:
         add(evidence_paragraph)
     engine = (ROOT / "docs/master-motores-4.54.md").read_text(encoding="utf-8")
     engine_heading, *engine_paragraphs = engine.strip().split("\n\n")
@@ -357,7 +362,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         "preparacion comercial 20%. Validar en dispositivos reales.")
     head("5 | PRUEBA SIGUIENTE EN GALAXY S9+")
     for line in [
-        "Instalar AURORA 4.55 BETA ARM64. Si Android rechaza la actualización por firma, conservar la instalación existente y sus datos locales.",
+        "Instalar AURORA 4.56 BETA ARM64. Si Android rechaza la actualización por firma, conservar la instalación existente y sus datos locales.",
         "COMUNICAR > SENTIR LA MUSICA: autorizar microfono; "
         "probar música con graves cercanos y vibración.",
         "MUSICA: elegir SUAVE, MEDIO y FUERTE; verificar "
@@ -504,13 +509,13 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         canvas.line(18*mm,14*mm,w-18*mm,14*mm)
         canvas.setFont("Helvetica",7)
         canvas.setFillColor(grey)
-        canvas.drawString(18*mm,10*mm,"AURORA - 4.55 BETA - Proyecto Cero")
+        canvas.drawString(18*mm,10*mm,"AURORA - 4.56 BETA - Proyecto Cero")
         canvas.drawRightString(w-18*mm,10*mm,"Página "+str(pdf.page))
         canvas.restoreState()
     doc=SimpleDocTemplate(
         str(path),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=17*mm,bottomMargin=20*mm,
-        title="AURORA MASTER 4.55 - Estado, compilado y planificación")
+        title="AURORA MASTER 4.56 - Estado, compilado y planificación")
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
 
 def test_evidence() -> str:
@@ -540,7 +545,7 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.55-asl-alphabet-beta":
+    if not version or version[1] != "4.56-gesture-control-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
@@ -612,11 +617,11 @@ def main():
     evidence = test_evidence()
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "AURORA_4_55_ARM64.zip"
-    apk_name = "AURORA_4_55_ARM64.apk"
+    target = OUT / "AURORA_4_56_ARM64.zip"
+    apk_name = "AURORA_4_56_ARM64.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
-        pdf = staging / "AURORA_4_55_MASTER.pdf"
+        pdf = staging / "AURORA_4_56_MASTER.pdf"
         create_master(pdf, commit, branch, version[1], built[0], evidence)
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")

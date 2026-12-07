@@ -35,6 +35,7 @@ import java.util.concurrent.Executors;
 public final class SenseActivity extends ComponentActivity {
  private static final int MIC_REQUEST=33;
  public static final String EXTRA_MODE="aurora_sense_mode";
+ public static final String EXTRA_START_FROM_GESTURE="aurora_start_from_gesture";
  public static final int MODE_NONE=0, MODE_SPEECH=1, MODE_SOUND=2;
  private final Handler main=new Handler(Looper.getMainLooper());
  private final ExecutorService work=Executors.newSingleThreadExecutor();
@@ -178,6 +179,13 @@ public final class SenseActivity extends ComponentActivity {
   draw();
   if(screenMode==MODE_SOUND){
    attachSoundStage();
+   if(saved==null&&getIntent().getBooleanExtra(EXTRA_START_FROM_GESTURE,false)){
+    getIntent().removeExtra(EXTRA_START_FROM_GESTURE);
+    main.postDelayed(()->{
+     if(mode==MODE_NONE&&!isFinishing()&&getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+      toggle(MODE_SOUND);
+    },backgroundWasActive?550L:180L);
+   }
   }else{
    attachConversationStage();
    // Let Android release the previous microphone owner before acquiring it here.
