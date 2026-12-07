@@ -5,6 +5,10 @@ sonidos del entorno, recibir avisos, usar alarmas y convertir voz en texto.
 El reconocimiento de sonidos es probabilístico y NO sustituye dispositivos
 certificados de seguridad ni servicios de emergencia.
 
+## Hoja de ruta
+
+[Avatar personal inteligente](docs/plan-avatar-personal.md) reúne el retiro del piloto, la revisión de los nombres del catálogo y la evaluación de un prototipo offline para crear avatares desde el perfil. El desarrollo experimental avanza por separado de la publicación comercial.
+
 ## AURORA 4.43 · Señas experimentales offline
 
 El Traductor de señas ofrece cámara, puntos de manos y cuerpo, y reconocimiento temporal entrenado por la propia persona. La beta incluye un modo personal para enseñar señas y letras. Los paquetes de lenguas y la traducción de frases requieren modelos y derechos adicionales. El texto se puede editar, leer con voz offline, copiar o compartir con confirmación. La auditoría de modelos y datos está en [Señas 4.43](docs/senas-4.43.md).
