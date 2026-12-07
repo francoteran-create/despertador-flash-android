@@ -8,7 +8,7 @@ tools="${ANDROID_HOME:?Definí ANDROID_HOME}/build-tools/35.0.0"
 badging=$("$tools/aapt" dump badging "$apk")
 grep -F "package: name='com.despertadorflash.beta427'" <<< "$badging"
 brand=$(sed -n 's/^commercialName=//p' config/branding.properties)
-grep -F "application-label:'${brand} 4.54 BETA'" <<< "$badging"
+grep -F "application-label:'${brand} 4.55 BETA'" <<< "$badging"
 grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
 grep -Fx "sdkVersion:'24'" <<< "$badging"
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
@@ -23,5 +23,19 @@ grep -Fx "assets/yamnet.tflite" <<< "$entries"
 grep -Fx "assets/sign/holistic_landmarker.task" <<< "$entries"
 grep -Fx "assets/sign/hand_landmarker.task" <<< "$entries"
 grep -Fx "assets/sign/packages/ase/model.tflite" <<< "$entries"
+python3 - "$apk" <<'PYVERIFY'
+import hashlib
+import json
+import sys
+from zipfile import ZipFile
+with ZipFile(sys.argv[1]) as package:
+    prefix = "assets/sign/packages/asl-alphabet/"
+    manifest = json.loads(package.read(prefix + "manifest.json"))
+    model = package.read(prefix + "model.tflite")
+    assert manifest["language"] == "ase" and len(manifest["letters"]) == 24
+    assert len(model) == manifest["bytes"] and hashlib.sha256(model).hexdigest() == manifest["sha256"]
+    assert b"CC BY 4.0" in package.read(prefix + "NOTICE.txt")
+    print(f"Alfabeto ASL LiteRT verificado: {len(model)} bytes")
+PYVERIFY
 grep -Fx "lib/arm64-v8a/libtensorflowlite_jni.so" <<< "$entries"
 sha256sum "$apk"

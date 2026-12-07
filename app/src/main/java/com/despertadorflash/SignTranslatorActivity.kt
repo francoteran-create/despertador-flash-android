@@ -69,6 +69,8 @@ class SignTranslatorActivity : ComponentActivity() {
     private var storeDiagnostic by mutableStateOf("")
     private var pendingCounts by mutableStateOf<Map<String, Int>>(emptyMap())
     private var practiceLabel by mutableStateOf<String?>(null)
+    private var practiceValue by mutableStateOf("")
+    private var alphabetUnavailable by mutableStateOf(false)
     private var hypothesis by mutableStateOf<String?>(null)
     private var confirmedSign by mutableStateOf<String?>(null)
     private var confidence by mutableStateOf<Boolean?>(null)
@@ -76,7 +78,9 @@ class SignTranslatorActivity : ComponentActivity() {
     private val pickText get() = intent.getBooleanExtra(PICK_TEXT, false)
     private val aslWide by lazy { AslOpenVocabulary(this) }
     private val asl by lazy { AslSignPackage.load(this) }
-    private val session by lazy { SignSession(listOfNotNull(asl, aslWide.takeIf { it.installed }), PrivateSignDictionary(this)) }
+    private val alphabet by lazy { AslAlphabet.load(this) }
+    private val session by lazy { SignSession(listOfNotNull(asl, alphabet, aslWide.takeIf { it.installed }), PrivateSignDictionary(this)) }
+    private var recognitionChoice = SignLanguageId.PERSONAL
     private val formatter = SignDraft()
     private var camera by mutableStateOf<SignCamera?>(null)
     private var frontCamera by mutableStateOf(true)
@@ -132,10 +136,14 @@ class SignTranslatorActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         refreshLibrary()
-        if (pickText && !pickAction && asl != null) {
-            session.select(SignLanguageId.COMBINED)
-            selectedLanguage = SignLanguageId.COMBINED
+        recognitionChoice = when {
+            pickAction -> SignLanguageId.PERSONAL
+            alphabet != null -> SignLanguageId.ALPHABET_PERSONAL
+            pickText && asl != null -> SignLanguageId.COMBINED
+            else -> SignLanguageId.PERSONAL
         }
+        session.select(recognitionChoice)
+        selectedLanguage = recognitionChoice
         if (!session.storageAvailable) feedback = getString(R.string.sign_storage_load_error)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = cyan, secondary = yellow, tertiary = magenta,
@@ -155,6 +163,7 @@ class SignTranslatorActivity : ComponentActivity() {
     override fun onDestroy() {
         stopCapture()
         asl?.close()
+        alphabet?.close()
         aslWide.close()
         tts?.shutdown()
         tts = null
@@ -223,6 +232,7 @@ class SignTranslatorActivity : ComponentActivity() {
 
     private fun showObservation(observation: SignObservation, currentMetrics: SignCameraMetrics?, tracks: List<FloatArray>) {
         hands = observation.hands
+        if (!alphabetUnavailable && alphabet?.failed == true) alphabetUnavailable = true
         handCount = observation.handCount
         handTracks = tracks
         arming?.let { beginRecording(it) }
@@ -248,8 +258,11 @@ class SignTranslatorActivity : ComponentActivity() {
             corrections = observation.options.orEmpty().filterNot { it == token }
             val target = practiceLabel
             if (target == null) appendSign(token)
-            else feedback = getString(if (token == target) R.string.sign_practice_correct
-                else R.string.sign_practice_other, token)
+            else {
+                practiceValue = token
+                feedback = getString(if (token == target) R.string.sign_practice_correct
+                    else R.string.sign_practice_other, token)
+            }
         }
     }
 
@@ -464,23 +477,26 @@ class SignTranslatorActivity : ComponentActivity() {
         val attempts = (labels[entry] ?: 0) + buffered
         val teaching = mode == SignMode.TEACH
         fun selectMode(next: SignMode) {
-            if (mode == next) return
+            if (mode == next && practiceLabel == null) return
             stopCapture()
             practiceLabel = null
+            practiceValue = ""
             feedback = ""
-            if (next == SignMode.TEACH) {
-                session.select(SignLanguageId.PERSONAL)
-                selectedLanguage = SignLanguageId.PERSONAL
+            if (next != SignMode.DICTIONARY) {
+                selectedLanguage = if (next == SignMode.TEACH) SignLanguageId.PERSONAL else recognitionChoice
+                session.select(selectedLanguage)
             }
             mode = next
             uiScope.launch { scroll.scrollTo(0) }
         }
         fun practice(text: String) {
             selectMode(SignMode.RECOGNIZE)
+            stopCapture()
             session.select(SignLanguageId.PERSONAL)
             selectedLanguage = SignLanguageId.PERSONAL
+            practiceValue = ""
             practiceLabel = text
-            if (camera == null) toggleCapture()
+            toggleCapture()
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 13.dp)) {
             NeonHeader(stringResource(R.string.sign_open), ::finish)
@@ -520,6 +536,20 @@ class SignTranslatorActivity : ComponentActivity() {
                 if (mode != SignMode.DICTIONARY) {
                     if (!teaching) SignAction(if (feed == null) R.string.sign_start_recognizing else R.string.sign_stop,
                         cyan, enabled = !takingSample, onClick = ::toggleCapture)
+                    if (!teaching && selectedLanguage in setOf(SignLanguageId.ASL_ALPHABET, SignLanguageId.ALPHABET_PERSONAL)) {
+                        Text(stringResource(signLanguageLabel(selectedLanguage)), color = cyan,
+                            style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(if (alphabetUnavailable) R.string.sign_alphabet_error else R.string.sign_alphabet_help),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    practiceLabel?.let { target ->
+                        Text(stringResource(R.string.sign_practice_target, target), color = cyan)
+                        if (practiceValue.isNotBlank()) {
+                            Text(stringResource(R.string.sign_practice_recognized, practiceValue), color = yellow,
+                                style = MaterialTheme.typography.headlineSmall,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        }
+                    }
                     if (!teaching && !pickAction) SignAction(R.string.sign_teach_mode, Color(0xFFC593FF)) { selectMode(SignMode.TEACH) }
                     if (teaching) {
                         if (feed == null && !takingSample && arming == null) {
@@ -575,6 +605,10 @@ class SignTranslatorActivity : ComponentActivity() {
                                         onClick = {
                                             if (selectedLanguage != pack.language) {
                                                 stopCapture()
+                                                practiceLabel = null
+                                                practiceValue = ""
+                                                feedback = ""
+                                                recognitionChoice = pack.language
                                                 session.select(pack.language)
                                                 selectedLanguage = pack.language
                                             }
@@ -603,7 +637,9 @@ class SignTranslatorActivity : ComponentActivity() {
                                 Text(stringResource(R.string.sign_asl250_install))
                             }
                         }
-                        val scope = if (selectedLanguage == SignLanguageId.ASL250)
+                        val scope = if (selectedLanguage in setOf(SignLanguageId.ASL_ALPHABET, SignLanguageId.ALPHABET_PERSONAL))
+                            stringResource(R.string.sign_alphabet_letters)
+                        else if (selectedLanguage == SignLanguageId.ASL250)
                             stringResource(R.string.sign_asl250_scope)
                         else if (selectedLanguage == SignLanguageId.COMBINED)
                             stringResource(R.string.sign_combined_scope)
@@ -659,7 +695,6 @@ class SignTranslatorActivity : ComponentActivity() {
                             else if (matched) R.string.sign_confidence_accepted else R.string.sign_low_confidence
                         Text(stringResource(status), style = MaterialTheme.typography.bodyMedium)
                     }
-                    practiceLabel?.let { Text(stringResource(R.string.sign_practice_target, it), color = cyan) }
                     if (!teaching) hypothesis?.let { guess ->
                         val confirmed = confirmedSign == guess
                         Text(stringResource(if (confirmed) R.string.sign_confirmed else R.string.sign_hypothesis, guess),
@@ -750,7 +785,7 @@ class SignTranslatorActivity : ComponentActivity() {
                         cameraError.isNotBlank() -> cameraError
                         feed == null -> "cerrados"
                         hands == null -> "esperando el primer cuadro"
-                        else -> "listos · ${if (selectedLanguage == SignLanguageId.PERSONAL) "solo manos" else "modelo general"}"
+                        else -> "listos · ${if (session.trackingMode() == SignTrackingMode.HANDS) "solo manos" else "modelo general"}"
                     })
                     if (feed != null) Text("Coordenadas: $handCount mano(s) detectada(s) · ${if (hands == true) "válidas" else "sin coordenadas utilizables"}")
                     Text("Grabación: ${captureReport.valid} cuadros válidos de ${captureReport.total}. $sampleDiagnostic")
@@ -894,6 +929,8 @@ private fun HandTrackingOverlay(tracks: List<FloatArray>, modifier: Modifier) {
 private fun signLanguageLabel(id: SignLanguageId): Int = when (id) {
     SignLanguageId.LSA -> R.string.sign_id_lsa
     SignLanguageId.ASL -> R.string.sign_id_asl
+    SignLanguageId.ASL_ALPHABET -> R.string.sign_id_alphabet
+    SignLanguageId.ALPHABET_PERSONAL -> R.string.sign_id_alphabet_personal
     SignLanguageId.ASL250 -> R.string.sign_id_asl250
     SignLanguageId.LSE -> R.string.sign_id_lse
     SignLanguageId.BSL -> R.string.sign_id_bsl

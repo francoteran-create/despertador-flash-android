@@ -43,7 +43,15 @@ internal fun HandLandmarkerResult.personalFrame(time: Long, aspect: Float): Sign
         // Camera coordinates for wrist motion, and palm-relative shape for finger articulation.
         val features = handFeatures(hand, aspect, .5f, .5f, .3f) ?: return@mapIndexedNotNull null
         val side = handedness().getOrNull(index)?.firstOrNull()
-        HandCandidate(side?.categoryName(), side?.score() ?: 0f, features)
+        val points = FloatArray(63) { i ->
+            val point = hand[i / 3]
+            when (i % 3) {
+                0 -> point.x()
+                1 -> point.y()
+                else -> point.z()
+            }
+        }
+        HandCandidate(side?.categoryName(), side?.score() ?: 0f, features, points)
     }.sortedByDescending { it.confidence }
     var left: FloatArray? = null
     var right: FloatArray? = null
@@ -55,10 +63,13 @@ internal fun HandLandmarkerResult.personalFrame(time: Long, aspect: Float): Sign
             right == null -> right = hand.features
         }
     }
-    return SignFrame(time, left, right, null, detectedHands = raw.count { it.size == 21 })
+    val alphabet = samples.singleOrNull()?.let { AslHand(it.points, aspect, it.side.orEmpty()) }
+    return SignFrame(time, left, right, null, detectedHands = raw.count { it.size == 21 }, alphabet = alphabet)
 }
 
-private data class HandCandidate(val side: String?, val confidence: Float, val features: FloatArray)
+private data class HandCandidate(
+    val side: String?, val confidence: Float, val features: FloatArray, val points: FloatArray
+)
 
 private fun handFeatures(hand: List<NormalizedLandmark>, aspect: Float, centerX: Float,
                          centerY: Float, width: Float): FloatArray? {

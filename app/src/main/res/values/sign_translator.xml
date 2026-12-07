@@ -131,4 +131,10 @@
     <string name="sign_hypothesis">Posible seña: «%1$s»</string>
     <string name="sign_confirmed">Seña confirmada: «%1$s»</string>
     <string name="sign_test_hands">PROBAR CÁMARA Y MANOS</string>
+    <string name="sign_id_alphabet">Alfabeto ASL · Estados Unidos</string>
+    <string name="sign_id_alphabet_personal">Alfabeto ASL · Estados Unidos + mis señas</string>
+    <string name="sign_alphabet_help">Mostrá una mano. Sostené cada letra quieta. Dibujá la J con el meñique y la Z con el índice. Las letras confirmadas aparecen en el texto.</string>
+    <string name="sign_alphabet_error">El modelo de letras no se pudo abrir. Tus señas personales siguen disponibles.</string>
+    <string name="sign_alphabet_letters">Letras ASL disponibles: A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y y Z.</string>
+    <string name="sign_practice_recognized">Texto reconocido: %1$s</string>
 </resources>

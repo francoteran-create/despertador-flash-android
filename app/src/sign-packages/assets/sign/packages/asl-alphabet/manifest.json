@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "language": "ase",
+  "letters": "ABCDEFGHIKLMNOPQRSTUVWXY",
+  "bytes": 28440,
+  "sha256": "76c1fdaa711eac014d6f857568b1f3874cdf28723cadb9a6a386bf7483cf8d74",
+  "confidence": 0.78,
+  "margin": 0.16
+}

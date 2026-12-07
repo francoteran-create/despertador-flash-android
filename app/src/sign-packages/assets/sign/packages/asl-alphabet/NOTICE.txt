@@ -1,0 +1,18 @@
+AURORA 4.55 | Alfabeto manual ASL (Estados Unidos)
+
+Clasificador de poses entrenado por el proyecto AURORA. Los pesos son propios.
+Partimos de imágenes y calculamos puntos de mano mediante MediaPipe Hand
+Landmarker. Se normalizaron por muñeca, escala y lateralidad y se entrenó una
+red pequeña. El archivo sólo contiene pesos y operaciones en formato LiteRT.
+
+Fuentes de entrenamiento:
+- SignAlphaSet, versión 3. Bindu Garg, Manisha Kasar, Achyut Kashyap,
+  Amber Vats, Gunjan Sharma y Aditya Hange. Licencia CC BY 4.0.
+  https://doi.org/10.17632/8fmvr9m98w.3
+  https://creativecommons.org/licenses/by/4.0/
+- ASL Dataset, Ayush Thakur. Licencia CC0 1.0.
+  https://www.kaggle.com/datasets/ayuraj/asl-dataset
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+Las letras J y Z se evalúan mediante trayectorias de mano. Los archivos de
+entrega no contienen imágenes, videos ni coordenadas individuales del corpus.
