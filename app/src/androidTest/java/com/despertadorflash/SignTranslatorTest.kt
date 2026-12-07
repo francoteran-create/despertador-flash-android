@@ -11,11 +11,12 @@ class SignTranslatorTest {
     @Test fun opensWithCameraOffAndListsInstalledPackages() {
         compose.onNodeWithText("Cámara apagada").performScrollTo().assertExists()
         compose.onNodeWithText("RECONOCER", substring = false).assertHasClickAction()
+        compose.onNodeWithText("Alfabeto ASL · Estados Unidos + mis señas").performScrollTo().assertExists()
         compose.onNodeWithText("Usar cámara trasera").performScrollTo().performClick()
         compose.onNodeWithText("Cámara apagada").performScrollTo().assertExists()
         compose.onNodeWithText("Usar cámara frontal").performScrollTo().assertHasClickAction()
         compose.onNodeWithText("Opciones de reconocimiento").performScrollTo().performClick()
-        compose.onNodeWithText("Lengua de señas · Modo personal").performScrollTo().performClick()
+        compose.onNodeWithText("Lengua de señas · Alfabeto ASL · Estados Unidos + mis señas").performScrollTo().performClick()
         compose.onNodeWithText("Modo personal").assertExists()
         compose.onNodeWithText("ASL · Estados Unidos").assertExists()
         compose.onNodeWithText("LSA · Argentina").assertDoesNotExist()

@@ -4,18 +4,21 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 internal enum class SignLanguageId(val code: String) {
-    LSA("aed"), ASL("ase"), ASL250("ase"), LSE("ssp"), BSL("bfi"), LIBRAS("bzs"), ISL("ins"), CSL("csl"), PERSONAL("und"), COMBINED("mul")
+    LSA("aed"), ASL("ase"), ASL_ALPHABET("ase"), ALPHABET_PERSONAL("mul"), ASL250("ase"), LSE("ssp"), BSL("bfi"), LIBRAS("bzs"), ISL("ins"), CSL("csl"), PERSONAL("und"), COMBINED("mul")
 }
 
 internal data class SignFrame(
     val time: Long, val left: FloatArray?, val right: FloatArray?, val expression: FloatArray?,
     val aslWide: FloatArray? = null,
-    val detectedHands: Int = (if (left == null) 0 else 1) + (if (right == null) 0 else 1)
+    val detectedHands: Int = (if (left == null) 0 else 1) + (if (right == null) 0 else 1),
+    val alphabet: AslHand? = null
 ) {
     val hasHands get() = left != null || right != null || aslWide != null
 }
 
-internal data class SignPrediction(val accepted: String?, val options: List<String> = emptyList())
+internal data class SignPrediction(
+    val accepted: String?, val options: List<String> = emptyList(), val completedMotion: Boolean = false
+)
 
 internal interface SignLanguagePackage {
     val language: SignLanguageId
@@ -26,22 +29,28 @@ internal interface SignLanguagePackage {
 /** Each source applies its own acceptance criteria. Conflicting accepted results are held. */
 internal class CombinedSignPackage(
     private val personal: SignLanguagePackage,
-    private val general: SignLanguagePackage
+    private val general: SignLanguagePackage,
+    override val language: SignLanguageId = SignLanguageId.COMBINED
 ) : SignLanguagePackage {
-    override val language = SignLanguageId.COMBINED
 
     override fun identify(windows: List<List<SignFrame>>) = predict(windows).accepted
 
     override fun predict(windows: List<List<SignFrame>>) = predict(windows, windows)
 
     fun predict(personalWindows: List<List<SignFrame>>, generalWindows: List<List<SignFrame>>): SignPrediction {
-        val learned = personal.predict(personalWindows).accepted
-        val standard = general.predict(generalWindows).accepted
-        return SignPrediction(when {
+        val custom = personal.predict(personalWindows)
+        val automatic = general.predict(generalWindows)
+        val learned = custom.accepted
+        val standard = automatic.accepted
+        val selected = when {
             learned == null -> standard
             standard == null || learned.equals(standard, ignoreCase = true) -> learned
+            language == SignLanguageId.ALPHABET_PERSONAL -> learned
             else -> null
-        })
+        }
+        if (language == SignLanguageId.COMBINED) return SignPrediction(selected)
+        return SignPrediction(selected, (listOfNotNull(selected, learned, standard) + custom.options + automatic.options)
+            .distinct().take(3), selected == standard && automatic.completedMotion)
     }
 }
 
@@ -234,7 +243,7 @@ internal class SignReleaseGate {
     private var hits = 0
     private var absentSince: Long? = null
 
-    fun hear(label: String?, hands: Boolean, now: Long): String? {
+    fun hear(label: String?, hands: Boolean, now: Long, completedMotion: Boolean = false): String? {
         if (!hands) {
             val absentAt = absentSince ?: now.also { absentSince = it }
             if (now - absentAt >= 550) last = null
@@ -248,7 +257,7 @@ internal class SignReleaseGate {
         }
         if (label != pending) { pending = label; hits = 0 }
         hits++
-        if (hits < 2 || label == last) return null
+        if ((!completedMotion && hits < 2) || label == last) return null
         last = label
         return label
     }
@@ -288,6 +297,9 @@ internal class SignSession(
     val packages: List<SignLanguagePackage> = buildList {
         add(personal)
         addAll(additionalPackages)
+        additionalPackages.firstOrNull { it.language == SignLanguageId.ASL_ALPHABET }?.let {
+            add(CombinedSignPackage(personal, it, SignLanguageId.ALPHABET_PERSONAL))
+        }
         additionalPackages.firstOrNull { it.language == SignLanguageId.ASL }?.let {
             add(CombinedSignPackage(personal, it))
         }
@@ -392,7 +404,7 @@ internal class SignSession(
     @Synchronized fun needsAslWide() = selected.language == SignLanguageId.ASL250
 
     @Synchronized fun trackingMode() = when (selected.language) {
-        SignLanguageId.PERSONAL -> SignTrackingMode.HANDS
+        SignLanguageId.PERSONAL, SignLanguageId.ASL_ALPHABET, SignLanguageId.ALPHABET_PERSONAL -> SignTrackingMode.HANDS
         SignLanguageId.COMBINED -> SignTrackingMode.COMBINED
         else -> SignTrackingMode.BODY
     }
@@ -460,7 +472,7 @@ internal class SignSession(
             val started = active.started ?: frame.time.also { active.started = it }
             val preparation = if (active.staged) 0L else 650L
             if (frame.time - started < preparation) return SignObservation(frame.hasHands, phase = SignSamplePhase.PREPARE, handCount = frame.detectedHands)
-            active.frames.add(frame.copy(aslWide = null))
+            active.frames.add(frame.copy(aslWide = null, alphabet = null))
             if (active.manual || frame.time - started < preparation + 1350) {
                 return SignObservation(frame.hasHands, phase = SignSamplePhase.RECORD, handCount = frame.detectedHands)
             }
@@ -469,7 +481,8 @@ internal class SignSession(
         val combined = selected as? CombinedSignPackage
         val handMode = trackingMode() != SignTrackingMode.BODY
         append(rolling, frame, clearOnMissing = !handMode)
-        if (combined != null) append(generalRolling, body ?: SignFrame(frame.time, null, null, null), clearOnMissing = true)
+        if (selected.language == SignLanguageId.COMBINED)
+            append(generalRolling, body ?: SignFrame(frame.time, null, null, null), clearOnMissing = true)
         val hands = frame.hasHands || body?.hasHands == true
         if (!hands) {
             gate.hear(null, false, frame.time)
@@ -480,9 +493,14 @@ internal class SignSession(
             return SignObservation(true, handCount = frame.detectedHands)
         lastAnalysis = frame.time
         val current = windows(rolling, frame.time, handMode)
-        val prediction = combined?.predict(current, windows(generalRolling, frame.time, false))
-            ?: selected.predict(current)
-        val token = gate.hear(prediction.accepted, true, frame.time)
+        val prediction = when (selected.language) {
+            SignLanguageId.ALPHABET_PERSONAL -> combined!!.predict(current, listOf(rolling.toList()))
+            SignLanguageId.ASL_ALPHABET -> selected.predict(listOf(rolling.toList()))
+            SignLanguageId.COMBINED -> combined!!.predict(current, windows(generalRolling, frame.time, false))
+            else -> selected.predict(current)
+        }
+        val token = gate.hear(prediction.accepted, true, frame.time, prediction.completedMotion)
+        if (token != null && prediction.completedMotion) rolling.clear()
         return SignObservation(true, token, matched = prediction.accepted != null,
             options = prediction.options, handCount = frame.detectedHands, hypothesis = prediction.accepted ?: prediction.options.firstOrNull())
     }
