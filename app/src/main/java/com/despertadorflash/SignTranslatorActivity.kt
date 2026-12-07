@@ -909,7 +909,7 @@ private val handConnections = listOf(
 )
 
 @Composable
-private fun HandTrackingOverlay(tracks: List<FloatArray>, modifier: Modifier) {
+internal fun HandTrackingOverlay(tracks: List<FloatArray>, modifier: Modifier) {
     Canvas(modifier) {
         tracks.forEachIndexed { index, points ->
             val tint = if (index == 0) cyan else Color(0xFFFFA5EF)

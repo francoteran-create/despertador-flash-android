@@ -425,13 +425,15 @@ public class MainActivity extends Activity {
   neonPair(hero,"DETECCIÓN DE SONIDOS",2,()->openSense(SenseActivity.MODE_SOUND),"TRANSCRIPCIÓN",3,()->openSense(SenseActivity.MODE_SPEECH));
   neonPair(hero,"ALARMA",0,()->{alarmsPage=true;render();},"TEMPORIZADOR",1,()->{timerPage=true;render();});
   neonPair(hero,"SOS",4,()->startActivity(new Intent(this,AuroraSosActivity.class)),"REGISTROS",5,()->startActivity(new Intent(this,RecordsActivity.class)));
-  Button signs=btn(getString(R.string.sign_open));hero.addView(signs);
-  signs.setOnClickListener(v->startActivity(new Intent(this,SignTranslatorActivity.class)));
+  Button gestures=btn(getString(R.string.gesture_control));hero.addView(gestures);
+  gestures.setOnClickListener(v->startActivity(new Intent(this,GestureControlActivity.class)));
   Button assistant=btn(getString(R.string.assistant_title));hero.addView(assistant);
   assistant.setOnClickListener(v->startActivity(new Intent(this,AuroraAssistantActivity.class)));
   Button games=btn("JUEGOS");hero.addView(games);
   games.setOnClickListener(v->startActivity(new Intent(this,NeonGamesActivity.class)));
   LinearLayout more=AuroraDesign.disclosure(hero,"Más funciones");
+  Button signs=btn(getString(R.string.gesture_suspended_signs));more.addView(signs);
+  signs.setOnClickListener(v->startActivity(new Intent(this,SignTranslatorActivity.class)));
   Button pilot=btn(getString(R.string.avatar_pilot_title));more.addView(pilot);
   pilot.setOnClickListener(v->startActivity(new Intent(this,AvatarPilotActivity.class)));
 

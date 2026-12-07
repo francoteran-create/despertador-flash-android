@@ -22,3 +22,7 @@ prepare() (
 
 prepare holistic_landmarker e2dab61191e2dcd0a15f943d8e3ed1dce13c82dfa597b9dd39f562975a50c3f8
 prepare hand_landmarker fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1
+
+directory=app/src/main/assets/gestures
+mkdir -p "$directory"
+prepare gesture_recognizer 97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482
