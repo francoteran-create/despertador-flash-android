@@ -311,16 +311,20 @@ class GestureControlActivity : ComponentActivity() {
         stopManually()
         saving = true
         status = "Guardando el gesto…"
+        val command = PersonalHandCommand(name)
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { personalStore.add(name, pose) } }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    check(preferences.remove(command))
+                    personalStore.add(name, pose)
+                }
+            }
             saving = false
             val stored = result.getOrNull()
             if (stored == null) {
                 status = "No se pudo guardar el gesto. Podés volver a intentarlo."
                 return@launch
             }
-            val command = PersonalHandCommand(name)
-            preferences.remove(command)
             examples = stored
             bindings = bindings + (command to GestureBinding())
             latestAction = "Gesto guardado · elegí su acción"
@@ -336,14 +340,15 @@ class GestureControlActivity : ComponentActivity() {
         deleting = null
         saving = true
         lifecycleScope.launch {
-            val stored = withContext(Dispatchers.IO) { runCatching { personalStore.delete(command.name) } }.getOrNull()
+            val stored = withContext(Dispatchers.IO) {
+                runCatching { personalStore.delete(command.name).also { preferences.remove(command) } }.getOrNull()
+            }
             saving = false
             if (stored == null) {
                 latestAction = "No se pudo quitar el gesto."
                 return@launch
             }
             examples = stored
-            preferences.remove(command)
             bindings = bindings - command
             latestAction = "Gesto eliminado"
             lastGesture = ""

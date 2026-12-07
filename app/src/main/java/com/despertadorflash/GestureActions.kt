@@ -29,9 +29,8 @@ internal class GesturePreferences(context: Context) {
         get() = prefs.getBoolean("vibration", true)
         set(value) { prefs.edit().putBoolean("vibration", value).apply() }
 
-    fun remove(gesture: GestureCommand) {
-        prefs.edit().remove(gesture.preferenceKey).apply()
-    }
+    fun remove(gesture: GestureCommand): Boolean =
+        prefs.edit().remove(gesture.preferenceKey).commit()
 
     fun binding(gesture: GestureCommand): GestureBinding = runCatching {
         val data = JSONObject(prefs.getString(gesture.preferenceKey, "{}") ?: "{}")
