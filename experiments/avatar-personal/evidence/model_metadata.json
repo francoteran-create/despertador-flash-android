@@ -1,0 +1,36 @@
+{
+  "fp16_prediction.tflite": {
+    "bytes": 4708350,
+    "sha256": "df9578b4141ef1d826f33b5f8e6e8e31bdbbb507b4e1f7ccbd2547ac1299da42",
+    "name": "Arbitrary Style Predict",
+    "author": "TensorFlow",
+    "license": "Apache License. Version 2.0 http://www.apache.org/licenses/LICENSE-2.0."
+  },
+  "fp16_transfer.tflite": {
+    "bytes": 422086,
+    "sha256": "53b5243ed5aa33e408db7976c8a8e51a90a0f7708fd122a31428cd00fbdf6aa6",
+    "name": "Arbitrary Style Transfer",
+    "author": "TensorFlow",
+    "license": "Apache License. Version 2.0 http://www.apache.org/licenses/LICENSE-2.0."
+  },
+  "int8_prediction.tflite": {
+    "bytes": 2828838,
+    "sha256": "af6ad4b2e7aeba0675f32636082ab915ced5375229a3f8aff7e714c6213f5ed2",
+    "name": "Arbitrary Style Predict",
+    "author": "TensorFlow",
+    "license": "Apache License. Version 2.0 http://www.apache.org/licenses/LICENSE-2.0."
+  },
+  "int8_transfer.tflite": {
+    "bytes": 284398,
+    "sha256": "7a1550643cf034a4d813c0aa276976cd15da4141b4f1ec3631db1d0d9c8e2cd1",
+    "name": "Arbitrary Style Transfer",
+    "author": "TensorFlow",
+    "license": "Apache License. Version 2.0 http://www.apache.org/licenses/LICENSE-2.0."
+  },
+  "selfie_segmenter.tflite": {
+    "bytes": 249537,
+    "sha256": "191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b",
+    "name": "ImageSegmenter",
+    "author": "MediaPipe"
+  }
+}
