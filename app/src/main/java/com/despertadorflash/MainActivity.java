@@ -374,10 +374,11 @@ public class MainActivity extends ComponentActivity {
   if(homeSpeechStatus!=null&&homeSpeechStatus.getText().toString().startsWith("MICRÓFONO"))homeSpeechStatus.setText("Micrófono apagado · tocá para escuchar");
  }
  void setupPage(){
+  OpeningAudio.stop();
   profileShortcut=null;
   if(timer!=null){timer.cancel();timer=null;}
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-  root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(18),dp(18),dp(18),dp(26));
+  root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(18),dp(alarmsPage?6:18),dp(18),dp(26));
   root.setBackgroundColor(Color.TRANSPARENT);
   scroll.addView(root);setContentView(AuroraDesign.menuFrame(this,scroll));
   getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);
@@ -415,7 +416,7 @@ public class MainActivity extends ComponentActivity {
   brand.setContentDescription(getString(R.string.brand_accessibility_description,getString(R.string.brand_name)));
   top.addView(brand,new LinearLayout.LayoutParams(0,dp(76),1));
   LinearLayout settings=neonTile("AJUSTES",10,()->{settingsPage=true;render();});
-  LinearLayout hand=neonTile("GESTO",11,()->{if(quickGesture!=null)quickGesture.toggle();});
+  LinearLayout hand=neonTile("GESTO",11,()->{if(quickGesture!=null){OpeningAudio.stop();quickGesture.toggle();}});
   hand.setContentDescription("Activar control gestual rápido");
   top.addView(hand,new LinearLayout.LayoutParams(dp(50),dp(76)));
   top.addView(settings,new LinearLayout.LayoutParams(dp(70),dp(76)));

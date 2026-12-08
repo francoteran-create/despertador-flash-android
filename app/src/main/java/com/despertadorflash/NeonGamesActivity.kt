@@ -260,6 +260,7 @@ class NeonGamesActivity : ComponentActivity() {
             microphone = getString(R.string.games_microphone_alarm)
             return
         }
+        OpeningAudio.stop()
         microphone = getString(R.string.games_microphone_starting)
         detected = ""
         requestedAt = SystemClock.elapsedRealtime()
@@ -332,16 +333,18 @@ private fun BlockScreen(
             achieved(game.score)
         }
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
-        NeonHeader("Bloques de neón", finish) {
-            NeonOverflow("Opciones de la partida",
-                linkedMapOf("pause" to if (model.paused) "Continuar" else "Pausar", "reset" to "Reiniciar", "haptics" to if (model.blockHaptics) "Desactivar vibración del juego" else "Activar vibración del juego",
-                    "exit" to "Salir")) { route ->
-                when (route) {
-                    "pause" -> model.pause(!model.paused)
-                    "reset" -> { confirmRestart = true; model.pause(true) }
-                    "haptics" -> onHaptics(!model.blockHaptics)
-                    "exit" -> finish()
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 4.dp)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            NeonHeader("Bloques de neón", finish) {
+                NeonOverflow("Opciones de la partida",
+                    linkedMapOf("pause" to if (model.paused) "Continuar" else "Pausar", "reset" to "Reiniciar", "haptics" to if (model.blockHaptics) "Desactivar vibración del juego" else "Activar vibración del juego",
+                        "exit" to "Salir")) { route ->
+                    when (route) {
+                        "pause" -> model.pause(!model.paused)
+                        "reset" -> { confirmRestart = true; model.pause(true) }
+                        "haptics" -> onHaptics(!model.blockHaptics)
+                        "exit" -> finish()
+                    }
                 }
             }
         }
@@ -350,14 +353,16 @@ private fun BlockScreen(
             if (landscape) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     BlockPlayfield(model, updates, effect, Modifier.weight(1f).fillMaxHeight())
-                    Column(Modifier.weight(.9f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.weight(.9f).fillMaxHeight().padding(end = 8.dp).verticalScroll(rememberScrollState())) {
                         GameDetails(game.score, game.next, model.record, playerName, microphone, detected, listening, toggleMic)
                         BlockResume(model)
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    GameDetails(game.score, game.next, model.record, playerName, microphone, detected, listening, toggleMic)
+                    Column(Modifier.padding(horizontal = 8.dp)) {
+                        GameDetails(game.score, game.next, model.record, playerName, microphone, detected, listening, toggleMic)
+                    }
                     BlockPlayfield(model, updates, effect, Modifier.weight(1f).fillMaxWidth())
                     BlockResume(model)
                 }
@@ -439,17 +444,17 @@ private fun BlockPlayfield(model: NeonGameModel, revision: Int, effect: Animatab
         GameBoard(model.game, revision, effect, Modifier.matchParentSize())
         Column(Modifier.matchParentSize()) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                BlockSide("←", stringResource(R.string.blocks_left), enabled, Modifier.weight(1f).fillMaxHeight()) {
+                BlockSide(stringResource(R.string.blocks_left), enabled, Modifier.weight(1f).fillMaxHeight()) {
                     press(HapticFeedbackConstants.CLOCK_TICK) { shift(-1, model.clock()) }
                 }
-                BlockTap("↻", stringResource(R.string.blocks_rotate), enabled, Modifier.weight(1f).fillMaxHeight()) {
+                BlockTap(stringResource(R.string.blocks_rotate), enabled, Modifier.weight(1f).fillMaxHeight()) {
                     press(HapticFeedbackConstants.KEYBOARD_TAP) { turn(model.clock()) }
                 }
-                BlockSide("→", stringResource(R.string.blocks_right), enabled, Modifier.weight(1f).fillMaxHeight()) {
+                BlockSide(stringResource(R.string.blocks_right), enabled, Modifier.weight(1f).fillMaxHeight()) {
                     press(HapticFeedbackConstants.CLOCK_TICK) { shift(1, model.clock()) }
                 }
             }
-            BlockTap("↓", stringResource(R.string.blocks_drop), enabled, Modifier.fillMaxWidth().height(52.dp)) {
+            BlockTap(stringResource(R.string.blocks_drop), enabled, Modifier.fillMaxWidth().height(52.dp)) {
                 press(HapticFeedbackConstants.LONG_PRESS) { hardDrop(model.clock()) }
             }
         }
@@ -457,17 +462,13 @@ private fun BlockPlayfield(model: NeonGameModel, revision: Int, effect: Animatab
 }
 
 @Composable
-private fun BlockTap(symbol: String, label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
+private fun BlockTap(label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
     Box(modifier.clickable(enabled = enabled, role = Role.Button, onClick = action)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.BottomCenter) {
-        Text(symbol, color = if (enabled) cyan else Color.Gray, fontSize = 25.sp,
-            modifier = Modifier.background(Color.Black.copy(alpha = .78f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 9.dp))
-    }
+        .semantics { contentDescription = label })
 }
 
 @Composable
-private fun BlockSide(symbol: String, label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
+private fun BlockSide(label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
     val invoke by rememberUpdatedState(action)
     var pressed by remember { mutableStateOf(false) }
     Box(modifier.background(if (pressed) cyan.copy(alpha = .12f) else Color.Transparent)
@@ -489,11 +490,7 @@ private fun BlockSide(symbol: String, label: String, enabled: Boolean, modifier:
                     try { tryAwaitRelease() } finally { repeat.cancel(); pressed = false }
                 }
             })
-        }, contentAlignment = Alignment.BottomCenter) {
-        Text(symbol, color = if (enabled) cyan else Color.Gray, fontSize = 25.sp,
-            modifier = Modifier.background(Color.Black.copy(alpha = .78f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 9.dp))
-    }
+        })
 }
 
 @Composable
@@ -501,7 +498,7 @@ private fun GameBoard(game: NeonBlocks, revision: Int, effect: Animatable<Float,
     val pieces = remember(revision) { game.active?.positions().orEmpty() }
     val rows = game.pending
     val shadow = remember(revision) { game.landing()?.positions().orEmpty() }
-    Canvas(modifier.padding(vertical = 4.dp).semantics { contentDescription = "Tablero de bloques" }) {
+    Canvas(modifier.semantics { contentDescription = "Tablero de bloques" }) {
         val step = min(size.width / NeonBlocks.WIDTH, size.height / NeonBlocks.HEIGHT)
         val left = (size.width - step * NeonBlocks.WIDTH) / 2
         val top = (size.height - step * NeonBlocks.HEIGHT) / 2

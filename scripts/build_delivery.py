@@ -7,6 +7,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -40,7 +41,7 @@ def git(*args):
 def paragraph(txt,style):
     return Paragraph(escape(txt),style)
 
-def create_master(path: Path, commit: str, branch: str, version: str, apk: Path, evidence: str) -> None:
+def create_master(path: Path, commit: str, branch: str, version: str, apk: Path, evidence: str, signer: str) -> None:
     styles=getSampleStyleSheet()
     dark=colors.HexColor("#142237")
     accent=colors.HexColor("#18758A")
@@ -61,7 +62,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
         paragraph("BIM BAM | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Beta 4.61 · Experiencia y rendimiento",small),
+        paragraph("Beta 4.62 · Apertura y juegos",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -73,11 +74,12 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         ("Paquete independiente","com.despertadorflash.beta427"),
         ("Repositorio",REPO),
         ("Rama de trabajo",branch),
-        ("Base técnica","6511d2e · BIM BAM 4.60"),
+        ("Base técnica","d4419ee · BIM BAM 4.61"),
         ("Rama auditada de 4.33",AUDITED_BRANCH),
         ("Commit exacto",commit),
         ("Instalador","Solo ARM64 / 64 bits - Galaxy S9+"),
-        ("Firma","APK de desarrollo (debug), no publicacion comercial"),
+        ("Firma","Certificado de desarrollo de Android"),
+        ("SHA-256 certificado",signer),
         ("Generado en Buenos Aires",datetime.now(ZoneInfo("America/Argentina/Buenos_Aires")).strftime("%Y-%m-%d %H:%M")),
         ("SHA-256 APK",hashlib.sha256(apk.read_bytes()).hexdigest()),
     ]
@@ -94,14 +96,20 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     story.append(table)
     current_bytes = apk.stat().st_size
     reduction = (1 - current_bytes / BASE_APK_BYTES) * 100
-    delta = current_bytes - 134_159_743
-    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Variación frente a 4.60 local: {delta:+,} bytes ({delta/134_159_743*100:+.2f} %). Variación frente a 4.35 local: -{reduction:.2f} %.")
+    baseline_bytes = json.loads((ROOT / "docs/apk-baseline-4.61.json").read_text())["apk_bytes"]
+    delta = current_bytes - baseline_bytes
+    add(f"La APK ARM64 tiene {current_bytes:,} bytes. La variación frente a 4.61 local es de {delta:+,} bytes ({delta/baseline_bytes*100:+.2f} %). La reducción frente a 4.35 local es del {reduction:.2f} %.")
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
-    release = (ROOT / "docs/master-experiencia-4.61.md").read_text(encoding="utf-8")
+    release = (ROOT / "docs/master-experiencia-4.62.md").read_text(encoding="utf-8")
     release_heading, *release_body = release.strip().split("\n\n")
     head(release_heading.removeprefix("# "))
     for summary in release_body:
+        add(summary)
+    previous = (ROOT / "docs/master-experiencia-4.61.md").read_text(encoding="utf-8")
+    previous_heading, *previous_body = previous.strip().split("\n\n")
+    head(previous_heading.removeprefix("# ") + " | Histórico")
+    for summary in previous_body:
         add(summary)
     opening = (ROOT / "docs/master-audio-apertura-4.60.md").read_text(encoding="utf-8")
     opening_heading, *opening_body = opening.strip().split("\n\n")
@@ -387,7 +395,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         "preparacion comercial 20%. Validar en dispositivos reales.")
     head("5 | PRUEBA SIGUIENTE EN GALAXY S9+")
     for line in [
-        "Instalar BIM BAM 4.61 BETA ARM64. Si Android rechaza la actualización por firma, conservar la instalación existente y sus datos locales.",
+        "Instalar BIM BAM 4.62 BETA ARM64. Si Android rechaza la actualización por firma, conservar la instalación existente y sus datos locales.",
         "COMUNICAR > SENTIR LA MUSICA: autorizar microfono; "
         "probar música con graves cercanos y vibración.",
         "MUSICA: elegir SUAVE, MEDIO y FUERTE; verificar "
@@ -534,13 +542,13 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         canvas.line(18*mm,14*mm,w-18*mm,14*mm)
         canvas.setFont("Helvetica",7)
         canvas.setFillColor(grey)
-        canvas.drawString(18*mm,10*mm,"BIM BAM - 4.61 BETA - Proyecto Cero")
+        canvas.drawString(18*mm,10*mm,"BIM BAM - 4.62 BETA - Proyecto Cero")
         canvas.drawRightString(w-18*mm,10*mm,"Página "+str(pdf.page))
         canvas.restoreState()
     doc=SimpleDocTemplate(
         str(path),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=17*mm,bottomMargin=20*mm,
-        title="BIM BAM MASTER 4.61 - Experiencia, compilado y validación")
+        title="BIM BAM MASTER 4.62 - Apertura, juegos y validación")
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
 
 def test_evidence() -> str:
@@ -570,7 +578,7 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.61-bim-bam-beta":
+    if not version or version[1] != "4.62-bim-bam-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
@@ -667,17 +675,22 @@ def main():
             if len(content) != info["bytes"] or hashlib.sha256(content).hexdigest() != info["sha256"]:
                 raise RuntimeError("Derivado inesperado en el APK: " + asset)
     evidence = test_evidence()
+    apksigner = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0/apksigner"
+    signing = subprocess.check_output([apksigner, "verify", "--print-certs", built[0]], text=True)
+    signer = re.search(r"^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$", signing, re.MULTILINE)
+    if not signer:
+        raise RuntimeError("Falta la huella del certificado de firma del APK")
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "BIM_BAM_4_61_ARM64.zip"
-    apk_name = "BIM_BAM_4_61_ARM64.apk"
+    target = OUT / "BIM_BAM_4_62_ARM64.zip"
+    apk_name = "BIM_BAM_4_62_ARM64.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
-        pdf = staging / "BIM_BAM_4_61_MASTER.pdf"
-        create_master(pdf, commit, branch, version[1], built[0], evidence)
+        pdf = staging / "BIM_BAM_4_62_MASTER.pdf"
+        create_master(pdf, commit, branch, version[1], built[0], evidence, signer[1])
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")
-        report = staging / "BIM_BAM_4_61_OPTIMIZACION.md"
+        report = staging / "BIM_BAM_4_62_OPTIMIZACION.md"
         report.write_text(comparison(built[0]), encoding="utf-8")
         staged_zip = staging / target.name
         with ZipFile(staged_zip, "w", ZIP_DEFLATED, compresslevel=3) as bundle:

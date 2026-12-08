@@ -13,7 +13,7 @@ internal enum class SnakeDirection(val dx: Int, val dy: Int) {
 
 internal enum class SnakeSpeed(private val start: Long) {
     SLOW(500), STANDARD(330), FAST(205);
-    fun interval(score: Int): Long = (start - (score / 4).toLong() * 23).coerceAtLeast(start / 2)
+    fun interval(level: Int): Long = (start * 18 / (17L + level)).coerceAtLeast(1)
 }
 
 internal enum class SnakeTick { MOVED, ATE, HIT, FILLED }
@@ -30,6 +30,8 @@ internal class SnakeGame(val side: Int = 16, private val random: Random = Random
     private var pending: SnakeDirection? = null
     var score = 0
         private set
+    val level: Int
+        get() = 1 + score / 10
     var finished = false
         private set
     var won = false

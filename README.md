@@ -5,6 +5,10 @@ sonidos del entorno, recibir avisos, usar alarmas y convertir voz en texto.
 El reconocimiento de sonidos es probabilístico y NO sustituye dispositivos
 certificados de seguridad ni servicios de emergencia.
 
+## BIM BAM 4.62 · Apertura y juegos
+
+Bloques de neón amplía el tablero y se juega tocando sus cuatro zonas. Viborita acelera cada diez puntos y muestra el nivel. La pista de la compilación privada acompaña el logo, la bienvenida, el menú y los juegos. [MASTER de la versión](docs/master-experiencia-4.62.md)
+
 ## BIM BAM 4.61 · Experiencia y rendimiento
 
 Transcripción reutiliza el reconocedor entre frases y guarda la conversación por grupos. Se renovaron los controles de Bloques de neón y Viborita. La apertura agrega la frase BIM BAM sobre negro. [MASTER de la versión](docs/master-experiencia-4.61.md) · [Prueba de transcripción local](docs/sherpa-host-4.61.md)

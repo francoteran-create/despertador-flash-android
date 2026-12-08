@@ -43,8 +43,8 @@ android {
   applicationId 'com.despertadorflash'
   minSdk 24
   targetSdk 35
-  versionCode 102
-  versionName '4.61-bim-bam-beta'
+  versionCode 103
+  versionName '4.62-bim-bam-beta'
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   manifestPlaceholders = [brandLauncherIcon: brand.getProperty("launcherIcon")]
   resValue 'string', 'brand_name', brandName

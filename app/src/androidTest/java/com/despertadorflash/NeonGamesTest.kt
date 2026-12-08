@@ -28,6 +28,7 @@ class NeonGamesTest {
         compose.onNodeWithText("Micrófono apagado").assertIsDisplayed()
         compose.onNodeWithText("ESCUCHAR").assertHasClickAction()
         compose.onNodeWithText("Jugar").performScrollTo().performClick()
+        compose.onNodeWithText("Nivel 1").assertIsDisplayed()
         val joystick = compose.onNodeWithContentDescription("Joystick de Viborita")
         joystick.performScrollTo().assertIsDisplayed()
         joystick.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
@@ -44,9 +45,11 @@ class NeonGamesTest {
         compose.onNodeWithText("Bloques de neón").performClick()
         compose.onNodeWithContentDescription("Tablero de bloques").assertIsDisplayed()
         compose.onNodeWithText("Micrófono apagado").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Mover a la izquierda").performClick()
-        compose.onNodeWithContentDescription("Girar pieza").performClick()
-        compose.onNodeWithContentDescription("Caída definitiva").performClick()
+        listOf("←", "→", "↻", "↓").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithContentDescription("Mover a la izquierda").performTouchInput { click() }
+        compose.onNodeWithContentDescription("Mover a la derecha").performTouchInput { click() }
+        compose.onNodeWithContentDescription("Girar pieza").performTouchInput { click() }
+        compose.onNodeWithContentDescription("Caída definitiva").performTouchInput { click() }
         compose.onNodeWithContentDescription("Opciones de la partida").performClick()
         compose.onNodeWithText("Pausar").performClick()
         compose.onNodeWithContentDescription("Caída definitiva").assertIsNotEnabled()
