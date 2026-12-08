@@ -29,17 +29,31 @@ jobs:
           run-id: 48160014699
           github-token: ${{ github.token }}
           path: v462
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sdkmanager 'build-tools;35.0.0'
       - id: verify
         shell: bash
         run: |
           set -euo pipefail
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          trap 'echo "::error::Falló la auditoría de ${version:-SDK} en la línea $LINENO (código $?)"' ERR
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           for version in v460 v461 v462; do
-            bundles=("$version"/*.zip)
-            members=$(unzip -Z1 "${bundles[0]}")
-            member=$(grep -E '^[A-Za-z0-9_.-]+\.apk$' <<< "$members")
-            unzip -p "${bundles[0]}" "$member" > "$RUNNER_TEMP/$version.apk"
-            output=$("$signer" verify --print-certs "$RUNNER_TEMP/$version.apk")
+            python3 - "$version" "$RUNNER_TEMP/$version.apk" <<'PY'
+          from pathlib import Path
+          from shutil import copyfileobj
+          from sys import argv
+          from zipfile import ZipFile
+
+          bundle, = Path(argv[1]).rglob("*.zip")
+          with ZipFile(bundle) as archive:
+              apk, = (name for name in archive.namelist() if name.endswith(".apk"))
+              with archive.open(apk) as member, open(argv[2], "wb") as local:
+                  copyfileobj(member, local)
+          PY
+            output=$("$signer" verify --min-sdk-version 29 --max-sdk-version 29 --print-certs "$RUNNER_TEMP/$version.apk")
             sha=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$output")
             [[ $sha =~ ^[0-9a-f]{64}$ ]]
             printf '%s=%s\n' "$version" "$sha" >> "$GITHUB_OUTPUT"
