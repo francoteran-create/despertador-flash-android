@@ -2,22 +2,17 @@ name: Compilar BIM BAM Android 64 bits
 on:
   workflow_dispatch:
   workflow_call:
-  push:
-    branches: [main, aurora-sense-precision-2026-11-10]
-  pull_request:
-    branches: [main, aurora-sense-precision-2026-11-10, aurora-4.34-compose-pilot, aurora-4.35-neon-experience, aurora-4.36-slim-neon, aurora-4.37-global-clean-neon, aurora-4.38-neon-juegos, aurora-4.39-gaming, aurora-4.40-truco-legibilidad, aurora-4.41-sound-intelligence, aurora-4.42-audio-y-juegos, aurora-4.43-sign-intelligence]
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: bim-bam-distribution
     permissions:
       contents: read
+    env:
+      BIM_BAM_SIGNER_SHA256: ${{ vars.BIM_BAM_SIGNER_SHA256 }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          # PR builds should record the actual feature-branch commit in MASTER,
-          # not GitHub's ephemeral merge ref.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -32,6 +27,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+          cache-read-only: true
       - name: Preparar modelo local YAMNet
         run: |
           mkdir -p app/src/main/assets
@@ -47,7 +43,29 @@ jobs:
           mkdir -p build
           python3 -B -m unittest discover -s scripts/tests -p 'test_*.py' -v 2>&1 | tee build/python-tests.log
       - name: Probar Java y compilar APK ARM64 y pruebas de interfaz
-        run: gradle --no-daemon :app:verifyCommercialBrand :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+        env:
+          BIM_BAM_KEYSTORE_B64: ${{ secrets.BIM_BAM_KEYSTORE_B64 }}
+          BIM_BAM_KEYSTORE_PASSWORD: ${{ secrets.BIM_BAM_KEYSTORE_PASSWORD }}
+          BIM_BAM_KEY_ALIAS: ${{ secrets.BIM_BAM_KEY_ALIAS }}
+          BIM_BAM_KEY_PASSWORD: ${{ secrets.BIM_BAM_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${BIM_BAM_KEYSTORE_B64:?Falta el almacén de firma existente}"
+          : "${BIM_BAM_KEYSTORE_PASSWORD:?Falta la contraseña del almacén}"
+          : "${BIM_BAM_KEY_ALIAS:?Falta el alias de la clave}"
+          : "${BIM_BAM_KEY_PASSWORD:?Falta la contraseña de la clave}"
+          expected=$(tr -d ':' <<< "${BIM_BAM_SIGNER_SHA256,,}")
+          [[ $expected =~ ^[a-f0-9]{64}$ ]] || { echo "Falta la huella aprobada de BIM BAM"; exit 1; }
+          umask 077
+          export BIM_BAM_KEYSTORE
+          BIM_BAM_KEYSTORE=$(mktemp "$RUNNER_TEMP/bim-bam-signing.XXXXXX")
+          trap 'rm -f "$BIM_BAM_KEYSTORE"' EXIT
+          printf '%s' "$BIM_BAM_KEYSTORE_B64" | base64 --decode > "$BIM_BAM_KEYSTORE"
+          unset BIM_BAM_KEYSTORE_B64
+          actual=$(keytool -exportcert -keystore "$BIM_BAM_KEYSTORE" -alias "$BIM_BAM_KEY_ALIAS" \
+            -storepass:env BIM_BAM_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
+          [[ $actual == "$expected" ]] || { echo "El almacén no coincide con el certificado aprobado"; exit 1; }
+          gradle --no-daemon --no-build-cache :app:verifyCommercialBrand :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verificar firma, contenido y ABI de la APK
         run: bash scripts/verify_delivery.sh
       - name: Generar el ZIP de entrega

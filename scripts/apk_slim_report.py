@@ -38,7 +38,7 @@ def inventory(path):
     }
 
 
-def comparison(apk):
+def comparison(apk, private=False):
     baseline = json.loads((ROOT / "docs/apk-baseline-4.61.json").read_text())
     current = inventory(apk)
     before, after = baseline["apk_bytes"], current["apk_bytes"]
@@ -59,7 +59,12 @@ def comparison(apk):
     for key, old in baseline["groups"].items():
         new = current["groups"][key]
         lines.append(f"| {key} | {old:,} | {new:,} | {new - old:+,} |")
-    lines.extend(["", (ROOT / "docs/optimizacion-4.62.md").read_text().strip(), ""])
+    if private:
+        notes = ("La referencia es la APK pública ARM64 de 4.61. Esta medición incluye "
+                 "el MP3 en la APK privada de 4.62 y los metadatos de su empaquetado.")
+    else:
+        notes = (ROOT / "docs/optimizacion-4.62.md").read_text().strip()
+    lines.extend(["", notes, ""])
     return "\n".join(lines)
 
 

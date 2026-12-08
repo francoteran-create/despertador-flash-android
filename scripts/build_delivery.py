@@ -17,6 +17,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from xml.sax.saxutils import escape
 
 from apk_slim_report import comparison
+from apk_signing import verify_expected_signer, verify_update
 from pack_shared_hand_model import shared_weights
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -41,7 +42,8 @@ def git(*args):
 def paragraph(txt,style):
     return Paragraph(escape(txt),style)
 
-def create_master(path: Path, commit: str, branch: str, version: str, apk: Path, evidence: str, signer: str) -> None:
+def create_master(path: Path, commit: str, branch: str, version: str, apk: Path, evidence: str,
+                  signer: str, private: bool) -> None:
     styles=getSampleStyleSheet()
     dark=colors.HexColor("#142237")
     accent=colors.HexColor("#18758A")
@@ -78,7 +80,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         ("Rama auditada de 4.33",AUDITED_BRANCH),
         ("Commit exacto",commit),
         ("Instalador","Solo ARM64 / 64 bits - Galaxy S9+"),
-        ("Firma","Certificado de desarrollo de Android"),
+        ("Variante","Privada para Fran" if private else "Pública"),
         ("SHA-256 certificado",signer),
         ("Generado en Buenos Aires",datetime.now(ZoneInfo("America/Argentina/Buenos_Aires")).strftime("%Y-%m-%d %H:%M")),
         ("SHA-256 APK",hashlib.sha256(apk.read_bytes()).hexdigest()),
@@ -566,14 +568,19 @@ def test_evidence() -> str:
         raise RuntimeError("Falta compilar el APK de pruebas instrumentadas")
     return (
         f"{python_total[1]} pruebas Python y {java_total} pruebas JVM superadas. "
-        "APK ARM64 con firma de desarrollo verificada. APK de pruebas de interfaz compilada."
+        "APK ARM64 con firma verificada. APK de pruebas de interfaz compilada."
     )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--branch", default=None)
+    parser.add_argument("--private-from", type=Path, metavar="APK_ANTERIOR",
+                        help="Entrega privada, verificada contra la APK de referencia para la actualización.")
     args = parser.parse_args()
+    private = args.private_from is not None
+    if private and os.environ.get("GITHUB_ACTIONS") == "true":
+        parser.error("La entrega con audio se genera en un entorno privado.")
     commit = git("rev-parse", "HEAD")
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
@@ -583,8 +590,21 @@ def main():
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
         raise RuntimeError("Se necesita una APK ARM64 completa")
+    update = verify_update(built[0], args.private_from) if private else None
+    signer = update[0] if update else verify_expected_signer(built[0])
     with ZipFile(built[0]) as apk:
-        if any(name.endswith(".mp3") or name.startswith("assets/private/") for name in apk.namelist()):
+        abis = {name.split("/")[1] for name in apk.namelist() if re.fullmatch(r"lib/[^/]+/[^/]+\.so", name)}
+        if abis != {"arm64-v8a"}:
+            raise RuntimeError("La entrega debe contener exclusivamente bibliotecas ARM64.")
+        private_assets = {name for name in apk.namelist() if name.endswith(".mp3") or name.startswith("assets/private/")}
+        if private:
+            audio = "assets/private/opening.mp3"
+            if private_assets != {audio} or apk.getinfo(audio).compress_type != 0 or (
+                hashlib.sha256(apk.read(audio)).hexdigest()
+                != "e4f11df975906375bc8f31ce9ccaa8b1e264c2ec7f824cac55acc947858d4b53"
+            ):
+                raise RuntimeError("La APK privada debe contener el MP3 original sin modificar.")
+        elif private_assets:
             raise RuntimeError("La APK pública contiene audio reservado para pruebas privadas")
         dex_files = [apk.read(name) for name in apk.namelist() if re.fullmatch(r"classes[0-9]*\.dex", name)]
         if not dex_files or any(b"Lcom/despertadorflash/Truco" in dex for dex in dex_files):
@@ -675,23 +695,24 @@ def main():
             if len(content) != info["bytes"] or hashlib.sha256(content).hexdigest() != info["sha256"]:
                 raise RuntimeError("Derivado inesperado en el APK: " + asset)
     evidence = test_evidence()
-    apksigner = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0/apksigner"
-    signing = subprocess.check_output([apksigner, "verify", "--print-certs", built[0]], text=True)
-    signer = re.search(r"^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$", signing, re.MULTILINE)
-    if not signer:
-        raise RuntimeError("Falta la huella del certificado de firma del APK")
+    if update:
+        _, package, old_version, new_version = update
+        evidence += (f" Se verificó la compatibilidad de firma, paquete {package} y código de versión "
+                     f"{old_version} a {new_version} frente al archivo de referencia para Android 10. "
+                     "La instalación física queda pendiente.")
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "BIM_BAM_4_62_ARM64.zip"
-    apk_name = "BIM_BAM_4_62_ARM64.apk"
+    suffix = "PRIVADA_ARM64" if private else "ARM64"
+    target = OUT / f"BIM_BAM_4_62_{suffix}.zip"
+    apk_name = f"BIM_BAM_4_62_{suffix}.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
         pdf = staging / "BIM_BAM_4_62_MASTER.pdf"
-        create_master(pdf, commit, branch, version[1], built[0], evidence, signer[1])
+        create_master(pdf, commit, branch, version[1], built[0], evidence, signer, private)
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")
         report = staging / "BIM_BAM_4_62_OPTIMIZACION.md"
-        report.write_text(comparison(built[0]), encoding="utf-8")
+        report.write_text(comparison(built[0], private=private), encoding="utf-8")
         staged_zip = staging / target.name
         with ZipFile(staged_zip, "w", ZIP_DEFLATED, compresslevel=3) as bundle:
             bundle.write(built[0], apk_name)

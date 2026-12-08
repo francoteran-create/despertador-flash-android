@@ -7,8 +7,20 @@ def brand = new Properties()
 rootProject.file("config/branding.properties").withReader("UTF-8") { brand.load(it) }
 def brandName = brand.getProperty("commercialName")
 def privateAudioDir = providers.gradleProperty("privateOpeningAudioDir").orNull
-if (privateAudioDir != null && System.getenv("GITHUB_ACTIONS") == "true") {
+def inActions = System.getenv("GITHUB_ACTIONS") == "true"
+if (privateAudioDir != null && inActions) {
  throw new GradleException("El audio de apertura privado solo se admite en una compilación local.")
+}
+def deliverySigning = [
+ file: System.getenv("BIM_BAM_KEYSTORE"),
+ storePassword: System.getenv("BIM_BAM_KEYSTORE_PASSWORD"),
+ alias: System.getenv("BIM_BAM_KEY_ALIAS"),
+ keyPassword: System.getenv("BIM_BAM_KEY_PASSWORD"),
+ certificate: System.getenv("BIM_BAM_SIGNER_SHA256")
+]
+def useDeliverySigning = inActions || privateAudioDir != null || deliverySigning.values().any { it }
+if (useDeliverySigning && (!deliverySigning.values().every { it } || !file(deliverySigning.file).isFile())) {
+ throw new GradleException("La entrega de BIM BAM requiere el almacén de claves existente y su huella SHA-256 aprobada.")
 }
 
 tasks.register("verifyCommercialBrand") {
@@ -43,7 +55,7 @@ android {
   applicationId 'com.despertadorflash'
   minSdk 24
   targetSdk 35
-  versionCode 103
+  versionCode 104
   versionName '4.62-bim-bam-beta'
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   manifestPlaceholders = [brandLauncherIcon: brand.getProperty("launcherIcon")]
@@ -60,9 +72,20 @@ android {
  }
  // Debug beta deliberately coexists with stable AURORA: never overwrite the
  // stable user installation. Keep beta427 suffix to preserve beta settings on upgrade.
+ signingConfigs {
+  if (useDeliverySigning) {
+   distribution {
+    storeFile file(deliverySigning.file)
+    storePassword deliverySigning.storePassword
+    keyAlias deliverySigning.alias
+    keyPassword deliverySigning.keyPassword
+   }
+  }
+ }
  buildTypes {
   debug {
    applicationIdSuffix '.beta427'
+   if (useDeliverySigning) signingConfig signingConfigs.distribution
    if (providers.gradleProperty("slimR8Trial").orElse("false").get().toBoolean()) {
     minifyEnabled true
     shrinkResources true

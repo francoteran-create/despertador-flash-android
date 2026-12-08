@@ -9,7 +9,7 @@ badging=$("$tools/aapt" dump badging "$apk")
 grep -F "package: name='com.despertadorflash.beta427'" <<< "$badging"
 brand=$(sed -n 's/^commercialName=//p' config/branding.properties)
 grep -F "application-label:'${brand}'" <<< "$badging"
-grep -F "versionCode='103' versionName='4.62-bim-bam-beta'" <<< "$badging"
+grep -F "versionCode='104' versionName='4.62-bim-bam-beta'" <<< "$badging"
 resources=$("$tools/aapt" dump --values resources "$apk")
 grep -F 'mipmap/bim_bam_icon' <<< "$resources"
 grep -F 'VAMOS A HACER TU MUNDO VIBRAR' <<< "$resources"
@@ -25,7 +25,7 @@ permissions=$("$tools/aapt" dump permissions "$apk")
 for permission in INTERNET RECORD_AUDIO VIBRATE CAMERA MODIFY_AUDIO_SETTINGS; do
   grep -F "android.permission.$permission" <<< "$permissions"
 done
-"$tools/apksigner" verify --verbose "$apk"
+python3 scripts/apk_signing.py "$apk"
 entries=$(unzip -Z1 "$apk")
 grep -Fx "assets/yamnet.tflite" <<< "$entries"
 grep -Fx "assets/sign/holistic_landmarker.task" <<< "$entries"
