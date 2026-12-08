@@ -9,9 +9,10 @@ badging=$("$tools/aapt" dump badging "$apk")
 grep -F "package: name='com.despertadorflash.beta427'" <<< "$badging"
 brand=$(sed -n 's/^commercialName=//p' config/branding.properties)
 grep -F "application-label:'${brand}'" <<< "$badging"
-grep -F "versionCode='100' versionName='4.59-bim-bam-beta'" <<< "$badging"
+grep -F "versionCode='101' versionName='4.60-bim-bam-beta'" <<< "$badging"
 resources=$("$tools/aapt" dump --values resources "$apk")
 grep -F 'mipmap/bim_bam_icon' <<< "$resources"
+grep -F 'raw/bim_bam_opening' <<< "$resources"
 grep -F 'VIBRÁ CONMIGO' <<< "$resources"
 grep -F 'VIBE WITH ME' <<< "$resources"
 if grep -Fq 'drawable/aurora_launch_mark' <<< "$resources"; then exit 1; fi
@@ -35,8 +36,14 @@ import hashlib
 import io
 import json
 import sys
-from zipfile import ZipFile
+from zipfile import ZIP_STORED, ZipFile
 with ZipFile(sys.argv[1]) as package:
+    tracks = [entry for entry in package.infolist() if entry.filename.endswith(".mp3")]
+    assert len(tracks) == 1 and tracks[0].compress_type == ZIP_STORED
+    audio = package.read(tracks[0])
+    assert len(audio) == 2_897_128
+    assert hashlib.sha256(audio).hexdigest() == "e4f11df975906375bc8f31ce9ccaa8b1e264c2ec7f824cac55acc947858d4b53"
+    print(f"Audio de apertura original verificado: {len(audio)} bytes")
     prefix = "assets/sign/packages/asl-alphabet/"
     manifest = json.loads(package.read(prefix + "manifest.json"))
     model = package.read(prefix + "model.tflite")

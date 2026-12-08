@@ -5,6 +5,10 @@ sonidos del entorno, recibir avisos, usar alarmas y convertir voz en texto.
 El reconocimiento de sonidos es probabilístico y NO sustituye dispositivos
 certificados de seguridad ni servicios de emergencia.
 
+## BIM BAM 4.60 · Audio de apertura
+
+El audio del logo continúa por las pantallas de BIM BAM. Se puede apagar desde Ajustes. [MASTER de la versión](docs/master-audio-apertura-4.60.md)
+
 ## BIM BAM 4.59 · Identidad comercial
 
 BIM BAM es la marca visible del proyecto AURORA. El logo oficial aparece en el inicio, la bienvenida y el icono de Android. VIBRÁ CONMIGO es el eslogan en castellano. VIBE WITH ME es el eslogan en inglés. [MASTER de la versión](docs/master-bim-bam-4.59.md)

@@ -10,6 +10,7 @@ public class AlarmReceiver extends BroadcastReceiver {
   if(id<0||id>=5)return;
   // A PendingIntent that slipped through after disabling/deleting an alarm must not ring.
   if(!c.getSharedPreferences("aurora",0).getBoolean("on"+id,false))return;
+  OpeningAudio.stop();
   boolean snooze=i.getBooleanExtra("snooze",false);
   if(snooze)c.getSharedPreferences("aurora",0).edit().remove("snooze_until"+id).apply();
   else MainActivity.schedule(c,id);

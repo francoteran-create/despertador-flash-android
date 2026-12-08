@@ -320,7 +320,9 @@ internal fun neonPhase(active: Boolean = true): FloatState {
 }
 
 @Composable
-internal fun NeonLogo(asset: String, modifier: Modifier, announceSlogan: Boolean = false) {
+internal fun NeonLogo(
+    asset: String, modifier: Modifier, announceSlogan: Boolean = false, onShown: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val name = stringResource(R.string.brand_name)
     val description = if (announceSlogan) "$name. ${stringResource(R.string.brand_slogan)}" else name
@@ -334,6 +336,7 @@ internal fun NeonLogo(asset: String, modifier: Modifier, announceSlogan: Boolean
         bitmap?.let {
             Image(remember(it) { it.asImageBitmap() }, description, Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit)
+            if (onShown != null) LaunchedEffect(it) { onShown() }
         }
     }
 }

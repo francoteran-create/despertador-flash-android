@@ -52,6 +52,7 @@ public final class AlarmEffectsService extends Service {
   builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(getString(R.string.brand_alarm_title, getString(R.string.brand_name))).setContentText("Es hora de despertar").setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC).setPriority(Notification.PRIORITY_MAX).setOngoing(true).setContentIntent(tap).setFullScreenIntent(tap,true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"DETENER",stop);
   activeId=id;
   try{startForeground(2500,builder.build());}catch(RuntimeException ex){activeId=-1;android.util.Log.e("Aurora","No se pudo iniciar servicio de alarma",ex);stopSelf();return START_NOT_STICKY;}
+  OpeningAudio.stop();
   GestureTorch.yieldToAlarm();
   int duration=Math.max(5,Math.min(180,p.getInt("alarm_duration"+id,60)));
   try{PowerManager pm=getSystemService(PowerManager.class);wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Aurora:Alarm");wake.acquire((duration+5)*1000L);}catch(RuntimeException ex){android.util.Log.w("Aurora","Wake lock no disponible",ex);}

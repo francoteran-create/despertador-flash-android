@@ -95,6 +95,7 @@ class PersonalSoundsActivity : ComponentActivity() {
             startPractice(target)
             return
         }
+        OpeningAudio.stop()
         sample = null
         sampleEmbedding = null
         sampleAttack = null
@@ -160,6 +161,7 @@ class PersonalSoundsActivity : ComponentActivity() {
     }
 
     private fun startPractice(target: String) {
+        OpeningAudio.stop()
         busy = true
         capturing = true
         status = "Abriendo micrófono…"

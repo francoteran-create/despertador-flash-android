@@ -156,6 +156,7 @@ public class MainActivity extends ComponentActivity {
  void showTimerFinished(){
   if(isFinishing()||timerAlertActive||alarmActive)return;
   timerAlertActive=true;
+  OpeningAudio.stop();
   GestureTorch.yieldToAlarm();
   if(quickGesture!=null)quickGesture.cancel(null);
   NotificationManager timerNotifications=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);if(timerNotifications!=null)timerNotifications.cancel(3100);
@@ -170,6 +171,7 @@ public class MainActivity extends ComponentActivity {
  void showAlarm(int notificationAlarmId){
   if(alarmActive)return;
   alarmActive=true;
+  OpeningAudio.stop();
   GestureTorch.yieldToAlarm();
   if(quickGesture!=null)quickGesture.cancel(null);
   activeAlarmId=(notificationAlarmId>=0&&notificationAlarmId<5)?notificationAlarmId:-1;
@@ -350,6 +352,7 @@ public class MainActivity extends ComponentActivity {
   i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
   i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"es-AR");
   i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
+  OpeningAudio.stop();
   try{homeRecognizer.startListening(i);}catch(Exception e){stopHomeSpeech();homeSpeechStatus.setText("Escucha interrumpida: "+e.getMessage());}
  }
  void stopHomeSpeech(){
@@ -654,6 +657,16 @@ public class MainActivity extends ComponentActivity {
  }
  void renderSettingsPage(){
   setupPage();pageTitle("CONFIGURACIÓN");
+  Switch openingAudio=new Switch(this);
+  openingAudio.setText(R.string.opening_audio_setting);
+  openingAudio.setTextColor(Color.WHITE);
+  openingAudio.setTextSize(17);
+  openingAudio.setMinHeight(dp(48));
+  openingAudio.setPadding(dp(12),dp(9),dp(12),dp(9));
+  openingAudio.setChecked(OpeningAudio.isEnabled(this));
+  openingAudio.setOnCheckedChangeListener((control,enabled)->OpeningAudio.setEnabled(this,enabled));
+  root.addView(openingAudio);
+  root.addView(txt(getString(R.string.opening_audio_setting_detail),13));
   int firstSetting=root.getChildCount();
   root.addView(section("PERSONALIZACIÓN"));
   AuroraHeroCloudView mascotPreview=new AuroraHeroCloudView(this);root.addView(mascotPreview,new LinearLayout.LayoutParams(-1,dp(160)));

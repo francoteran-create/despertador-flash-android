@@ -199,6 +199,7 @@ class AuroraAssistantActivity : ComponentActivity() {
     }
 
     private fun speak(text: String) {
+        OpeningAudio.stop()
         if (voice == null) {
             voice = TextToSpeech(this) { initialized ->
                 val engine = voice
