@@ -236,7 +236,7 @@ internal fun SnakeScreen(
     LaunchedEffect(snake, model.snakeSpeed, enabled) {
         if (!enabled) return@LaunchedEffect
         while (!snake.finished) {
-            delay(model.snakeSpeed.interval(snake.score))
+            delay(model.snakeSpeed.interval(snake.level))
             if (!model.foreground || model.snakePaused) break
             val event = snake.tick()
             model.snakeRevision++
@@ -272,7 +272,7 @@ internal fun SnakeScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally)) {
                 Text(stringResource(R.string.snake_score, snake.score), color = accent, fontFamily = graffiti, fontSize = 19.sp)
                 Text(stringResource(R.string.games_record, model.snakeRecord), color = yellow)
-                Text(stringResource(R.string.snake_level, 1 + snake.score / 4), color = Color.White)
+                Text(stringResource(R.string.snake_level, snake.level), color = Color.White)
             }
             if (wide) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),

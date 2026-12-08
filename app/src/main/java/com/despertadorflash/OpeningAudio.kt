@@ -1,11 +1,14 @@
 package com.despertadorflash
 
+import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -15,15 +18,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 
-/** One foreground playback session, shared by the entry, home and feature screens. */
-internal object OpeningAudio : DefaultLifecycleObserver {
+/** One foreground playback session for the entry, welcome, home and arcade. */
+internal object OpeningAudio : DefaultLifecycleObserver, Application.ActivityLifecycleCallbacks {
     private const val preferenceKey = "opening_audio_enabled"
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
         .build()
 
-    private class Session(val player: MediaPlayer, val audio: AudioManager) {
+    private class Session(val app: Application, val player: MediaPlayer, val audio: AudioManager) {
         var prepared = false
         var logoVisible = false
         var abandonFocus: (() -> Unit)? = null
@@ -51,12 +54,12 @@ internal object OpeningAudio : DefaultLifecycleObserver {
     @MainThread
     fun prepare(context: Context) {
         if (session != null || !isAvailable(context) || !isEnabled(context) || AlarmEffectsService.activeId >= 0) return
-        val app = context.applicationContext
+        val app = context.applicationContext as Application
         val audio = app.getSystemService(AudioManager::class.java) ?: return
 
         try {
             val player = MediaPlayer()
-            val current = Session(player, audio)
+            val current = Session(app, player, audio)
             session = current
             player.setAudioAttributes(attributes)
             player.setOnPreparedListener {
@@ -71,6 +74,7 @@ internal object OpeningAudio : DefaultLifecycleObserver {
             app.assets.openFd("private/opening.mp3").use { source ->
                 player.setDataSource(source.fileDescriptor, source.startOffset, source.length)
             }
+            app.registerActivityLifecycleCallbacks(this)
             ProcessLifecycleOwner.get().lifecycle.addObserver(this)
             player.prepareAsync()
         } catch (error: Exception) {
@@ -93,6 +97,21 @@ internal object OpeningAudio : DefaultLifecycleObserver {
     override fun onPause(owner: LifecycleOwner) {
         stop()
     }
+
+    private fun onScreenEntered(activity: Activity) {
+        when (activity) {
+            is AuroraEntryActivity, is NeonWelcomeActivity, is MainActivity, is NeonGamesActivity -> Unit
+            else -> stop()
+        }
+    }
+
+    override fun onActivityCreated(activity: Activity, state: Bundle?) = onScreenEntered(activity)
+    override fun onActivityResumed(activity: Activity) = onScreenEntered(activity)
+    override fun onActivityStarted(activity: Activity) = Unit
+    override fun onActivityPaused(activity: Activity) = Unit
+    override fun onActivityStopped(activity: Activity) = Unit
+    override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+    override fun onActivityDestroyed(activity: Activity) = Unit
 
     private fun startWhenReady(current: Session) {
         if (session !== current || !current.prepared || !current.logoVisible || current.abandonFocus != null ||
@@ -137,6 +156,7 @@ internal object OpeningAudio : DefaultLifecycleObserver {
     fun stop() {
         val current = session ?: return
         session = null
+        current.app.unregisterActivityLifecycleCallbacks(this)
         ProcessLifecycleOwner.get().lifecycle.removeObserver(this)
         runCatching { current.player.release() }
         runCatching { current.abandonFocus?.invoke() }

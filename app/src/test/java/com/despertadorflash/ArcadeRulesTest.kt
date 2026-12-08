@@ -88,13 +88,31 @@ class ArcadeRulesTest {
         assertEquals(SnakeTick.HIT, replay(19, 16, 0))
     }
 
-    @Test fun snakeSpeedSettingsProgressWithoutDroppingBelowHalfTheStartingInterval() {
-        assertTrue(SnakeSpeed.SLOW.interval(0) > SnakeSpeed.STANDARD.interval(0))
-        assertTrue(SnakeSpeed.STANDARD.interval(0) > SnakeSpeed.FAST.interval(0))
+    @Test fun snakeAcceleratesEachTenPointsAndRestartsAtLevelOne() {
+        val side = 48
+        val foodAhead = object : Random() {
+            override fun nextBits(bitCount: Int): Int = 0
+            // Choose the first cell after the head as the snake grows to the right.
+            override fun nextInt(until: Int): Int = (side / 2) * (side + 1) - 2
+        }
+        val game = SnakeGame(side, foodAhead)
+        val startingLevel = game.level
+        val levels = (1..20).map {
+            assertEquals(SnakeTick.ATE, game.tick())
+            game.level
+        }
+        assertEquals(1, startingLevel)
+        assertEquals(List(9) { 1 } + List(10) { 2 } + 3, levels)
+        val restarted = SnakeGame()
+        assertEquals(0, restarted.score)
+        assertEquals(startingLevel, restarted.level)
+        assertTrue(SnakeSpeed.SLOW.interval(startingLevel) > SnakeSpeed.STANDARD.interval(startingLevel))
+        assertTrue(SnakeSpeed.STANDARD.interval(startingLevel) > SnakeSpeed.FAST.interval(startingLevel))
         SnakeSpeed.entries.forEach { speed ->
-            assertEquals(speed.interval(0), speed.interval(3))
-            assertTrue(speed.interval(4) < speed.interval(0))
-            assertEquals(speed.interval(0) / 2, speed.interval(Int.MAX_VALUE))
+            assertEquals(speed.interval(startingLevel), speed.interval(restarted.level))
+            // A full 16 x 16 game can reach level 26.
+            val intervals = (1..26).map(speed::interval)
+            assertTrue(intervals.zipWithNext().all { (previous, next) -> previous > next })
         }
     }
     @Test fun welcomeRetainsItsLayoutAndProfileFallbacks() {
