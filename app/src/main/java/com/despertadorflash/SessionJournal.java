@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * Append-only text journal for recognized labels and text; never stores raw audio.
  * An interrupted session remains readable as a .txt file (without a closing marker).
- * Reopening an output stream per event avoids keeping a file descriptor open on Android.
+ * Each checkpoint commits a group of events and closes its file descriptor.
  */
 public final class SessionJournal {
  private final File file;
@@ -23,14 +23,23 @@ public final class SessionJournal {
   }
  }
  public synchronized void append(String line) throws IOException{
+  appendBatch(java.util.Collections.singletonList(line));
+ }
+ public synchronized void appendBatch(java.util.List<String> lines) throws IOException{
   if(closed)throw new IOException("Registro finalizado");
-  if(written>=2000)return;
-  String clean=line.replace('\r',' ').replace('\n',' ').trim();
-  if(clean.isEmpty())return;
+  StringBuilder batch=new StringBuilder();
+  int next=written;
+  for(String line:lines){
+   if(next>=2000)break;
+   String clean=line.replace('\r',' ').replace('\n',' ').trim();
+   if(!clean.isEmpty())batch.append(++next).append(". ").append(clean).append('\n');
+  }
+  if(next==written)return;
   try(FileOutputStream out=new FileOutputStream(file,true)){
-   out.write((++written+". "+clean+"\n").getBytes(StandardCharsets.UTF_8));
+   out.write(batch.toString().getBytes(StandardCharsets.UTF_8));
    out.getFD().sync();
   }
+  written=next;
  }
  public synchronized File finish(String footer) throws IOException{
   if(closed)return file;

@@ -39,12 +39,15 @@ public final class SenseActivity extends ComponentActivity {
  public static final int MODE_NONE=0, MODE_SPEECH=1, MODE_SOUND=2;
  private final Handler main=new Handler(Looper.getMainLooper());
  private final ExecutorService work=Executors.newSingleThreadExecutor();
- private final ExecutorService historyWorker=Executors.newSingleThreadExecutor();
+ private final java.util.concurrent.ScheduledExecutorService historyWorker=Executors.newSingleThreadScheduledExecutor();
+ private java.util.concurrent.ScheduledFuture<?> historyCheckpoint;
  private final SoundEventGate foregroundSoundGate=new SoundEventGate(true);
  private SoundEventFeedback soundFeedback;
  private volatile int soundSession=0;
  private int historyGeneration=0;
  private SpeechRecognizer recognizer;
+ private boolean speechInFlight;
+ private final SpeechTiming speechTiming=new SpeechTiming();
  private final SpeechRetryController speechRetries=new SpeechRetryController();
  private int speechSession=0;
  private Runnable speechRetryTask;
@@ -57,7 +60,7 @@ public final class SenseActivity extends ComponentActivity {
   if(speechRetryTask!=null)main.removeCallbacks(speechRetryTask);
   speechRetryTask=()->{
    speechRetryTask=null;
-   if(mode==MODE_SPEECH&&speechSession==token&&recognizer==null)startSpeech();
+   if(mode==MODE_SPEECH&&speechSession==token&&!speechInFlight)startSpeech();
   };
   main.postDelayed(speechRetryTask,delay);
  }
@@ -79,12 +82,13 @@ public final class SenseActivity extends ComponentActivity {
   speechWatchdog.started(SystemClock.elapsedRealtime());
   speechWatchdogTask=new Runnable(){
    @Override public void run(){
-    if(mode!=MODE_SPEECH||recognizer!=current)return;
+    if(mode!=MODE_SPEECH||recognizer!=current||!speechInFlight)return;
     if(speechWatchdog.timedOut(SystemClock.elapsedRealtime())){
      String reason=speechWatchdog.timeoutReason();
      speechWatchdogRestarts++;
      if(audioHealth!=null)audioHealth.setText(
       "Servicio de voz sin respuesta · reinicio "+speechWatchdogRestarts+" · sin audio guardado");
+     keepUnconfirmedPartial();
      releaseSpeech();
      long delay=speechRetries.onTemporaryFailure();
      state.setText("VOZ EN RECONEXIÓN · SIN CAPTURA");
@@ -93,10 +97,10 @@ public final class SenseActivity extends ComponentActivity {
      scheduleSpeechRetry(delay);
      return;
     }
-    main.postDelayed(this,5000L);
+    main.postDelayed(this,1500L);
    }
   };
-  main.postDelayed(speechWatchdogTask,5000L);
+  main.postDelayed(speechWatchdogTask,1500L);
  }
 
  private volatile boolean soundRunning=false;
@@ -852,7 +856,10 @@ public final class SenseActivity extends ComponentActivity {
    translationMessage("Transcribiendo solamente. Tocá TRADUCIR ÚLTIMA FRASE cuando quieras.");
   }
   history=new SenseHistory(this);
-  history.begin(type);
+  history.begin(type,true);
+  final SenseHistory sessionHistory=history;
+  historyCheckpoint=historyWorker.scheduleWithFixedDelay(sessionHistory::checkpoint,900,900,
+   java.util.concurrent.TimeUnit.MILLISECONDS);
   TextView placeholder=text("Escuchando… Las detecciones se agregarán aquí.",15,0xffa3b8d2);
   eventsView.addView(placeholder);
   detail.setText("Se guardan las frases originales y las traducciones que alcancen a completarse. No se graba audio.");
@@ -861,14 +868,17 @@ public final class SenseActivity extends ComponentActivity {
   addTimeline(observation);
   if(screenMode==MODE_SOUND)return;
   final SenseHistory captured=history;
-  if(captured!=null&&captured.hasActive())historyWorker.execute(()->captured.event(observation));
+  if(captured!=null)historyWorker.execute(()->captured.event(observation));
  }
  private void finishHistory(){
   final SenseHistory closing=history;
   if(closing==null)return;
   history=null;
+  if(historyCheckpoint!=null){historyCheckpoint.cancel(false);historyCheckpoint=null;}
   final int generation=historyGeneration;
+  final String latest=lastTranscript;
   historyWorker.execute(()->{
+   if(!latest.isEmpty())getSharedPreferences("aurora",0).edit().putString("sense_last_transcript",latest).apply();
    try{
     File saved=closing.finish();
     if(saved==null)return;
@@ -951,6 +961,7 @@ public final class SenseActivity extends ComponentActivity {
    capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)).append("\n");
   report.append("Motor de voz Android disponible: ")
    .append(SpeechRecognizer.isRecognitionAvailable(this)).append("\n");
+  report.append(speechTiming.report()).append("\n");
   report.append("Frases completas recibidas: ").append(speechFinalResults).append("\n");
   report.append("Frases parciales recibidas: ").append(speechPartialResults).append("\n");
   report.append("Reinicios de voz por falta de respuesta: ").append(speechWatchdogRestarts).append("\n");
@@ -995,9 +1006,14 @@ public final class SenseActivity extends ComponentActivity {
  private String recognizedLanguage(){
   return AuroraLanguageCatalog.speechTag(languageSelection);
  }
+ private void keepUnconfirmedPartial(){
+  if(!partialTranscript.isEmpty()&&!partialTranscript.equals(lastTranscript))
+   recordEvent("PARCIAL · "+partialTranscript);
+  partialTranscript="";
+ }
  private void saveTranscript(String phrase){
   lastTranscript=phrase;partialTranscript="";
-  getSharedPreferences("aurora",0).edit().putString("sense_last_transcript",phrase).apply();
+
  }
  private String targetLanguage(int selected){
   return AuroraLanguageCatalog.translationTag(selected);
@@ -1198,13 +1214,14 @@ public final class SenseActivity extends ComponentActivity {
   return compact.length()>90?compact.substring(0,90)+"…":compact;
  }
  private void startSpeech(){
-  if(mode!=MODE_SPEECH||recognizer!=null)return;
+  if(mode!=MODE_SPEECH||speechInFlight)return;
+  OpeningAudio.stop();
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
    state.setText("MICRÓFONO SIN PERMISO");detail.setText("Volvé a autorizar el micrófono desde Android.");
    stopAll(false);return;
   }
   state.setText("ESCUCHANDO CONVERSACIÓN");
-  if(lastTranscript.isEmpty()&&eventCount==0)result.setText("Hablá cerca del teléfono…");
+  if(lastTranscript.isEmpty()&&eventCount==0)result.setText("Hablá a un volumen cómodo cerca del micrófono…");
   detail.setText("Transcripción activa. Las pausas no interrumpen el historial; el micrófono se detiene al salir.");
   if(!SpeechRecognizer.isRecognitionAvailable(this)){
    state.setText("SIN RECONOCIMIENTO DE VOZ");
@@ -1212,45 +1229,94 @@ public final class SenseActivity extends ComponentActivity {
    stopAll(false);return;
   }
   try{
-   final SpeechRecognizer current=(Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
-    ?SpeechRecognizer.createOnDeviceSpeechRecognizer(this):SpeechRecognizer.createSpeechRecognizer(this);
-   recognizer=current;
+   if(recognizer==null){
+    boolean local=Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
+    recognizer=local?SpeechRecognizer.createOnDeviceSpeechRecognizer(this):SpeechRecognizer.createSpeechRecognizer(this);
+    speechTiming.engine(local);
+    bindSpeechListener(recognizer);
+   }
+   final SpeechRecognizer current=recognizer;
+   Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,recognizedLanguage());
+   intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
+   // Advisory to Android's service. Leave room for softer endings and short pauses.
+   intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,1050L);
+   intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,700L);
+   intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
+   speechInFlight=true;
+   speechTiming.request(SystemClock.elapsedRealtime());
+   beginSpeechWatchdog(current);
+   current.startListening(intent);
+  }catch(SecurityException permissionError){
+   releaseSpeech();
+   state.setText("MICRÓFONO SIN PERMISO");
+   detail.setText("Android denegó el micrófono. Autorizalo antes de iniciar otra sesión.");
+   stopAll(false);
+  }catch(RuntimeException ex){
+   releaseSpeech();
+   long delay=speechRetries.onTemporaryFailure();
+   if(delay>=0&&mode==MODE_SPEECH){
+    state.setText("INTENTANDO RECUPERAR MICRÓFONO");
+    detail.setText("No se pudo iniciar el servicio de voz. Reintentando sin perder la sesión.");
+    scheduleSpeechRetry(delay);
+   }else{
+    state.setText("TRANSCRIPCIÓN DETENIDA");
+    detail.setText("No se pudo iniciar el reconocimiento: "+ex.getMessage());
+    stopAll(false);
+   }
+  }
+ }
+
+ private void bindSpeechListener(final SpeechRecognizer current){
    current.setRecognitionListener(new RecognitionListener(){
     public void onReadyForSpeech(Bundle params){
-     if(mode==MODE_SPEECH&&recognizer==current){
-      speechWatchdog.ready(SystemClock.elapsedRealtime());
+     if(mode==MODE_SPEECH&&recognizer==current&&speechInFlight){
+      long now=SystemClock.elapsedRealtime();
+      speechWatchdog.ready(now);
+      speechTiming.ready(now);
+      speechTiming.route(getSystemService(android.media.AudioManager.class));
       state.setText("ESCUCHANDO · HABLÁ AHORA");
      }
     }
     public void onBeginningOfSpeech(){
-     if(mode==MODE_SPEECH&&recognizer==current){
+     if(mode==MODE_SPEECH&&recognizer==current&&speechInFlight){
       if(cloudMascot!=null)cloudMascot.setSpeaking(true);
       speechWatchdog.speechBegan(SystemClock.elapsedRealtime());
       state.setText("DETECTANDO VOZ");
      }
     }
-    public void onRmsChanged(float rms){if(mode==MODE_SPEECH&&recognizer==current&&visual!=null)visual.setEnergy(Math.max(0f,Math.min(1f,rms/12f)));}
+    public void onRmsChanged(float rms){
+     if(mode!=MODE_SPEECH||recognizer!=current||!speechInFlight)return;
+     speechTiming.rms(rms);
+     if(visual!=null)visual.setEnergy(Math.max(0f,Math.min(1f,rms/12f)));
+    }
     public void onBufferReceived(byte[] buffer){}
     public void onEndOfSpeech(){
-     if(mode==MODE_SPEECH&&recognizer==current){
+     if(mode==MODE_SPEECH&&recognizer==current&&speechInFlight){
       if(cloudMascot!=null)cloudMascot.setSpeaking(false);
-      speechWatchdog.speechEnded(SystemClock.elapsedRealtime());
+      long now=SystemClock.elapsedRealtime();
+      speechWatchdog.speechEnded(now);
+      speechTiming.voiceEnded(now);
       state.setText("PROCESANDO PALABRAS…");
      }
     }
     public void onError(int error){
-     if(mode!=MODE_SPEECH||recognizer!=current)return;
+     if(mode!=MODE_SPEECH||recognizer!=current||!speechInFlight)return;
      lastSpeechError=error;
      if(cloudMascot!=null)cloudMascot.setSpeaking(false);
      if(audioHealth!=null)audioHealth.setText("Error del reconocimiento de voz: código "+
       error+" · "+SpeechRetryController.explanation(error));
-     releaseSpeech();
+     speechInFlight=false;
+     cancelSpeechWatchdog();
+     keepUnconfirmedPartial();
      if(SpeechRetryController.isSilence(error)){
       // Silence is normal during long conversations; do not count it as a failure.
       state.setText("VOZ EN PAUSA · REANUDANDO");
       detail.setText("Android terminó la escucha por silencio. Se reanudará automáticamente; durante la pausa no hay captura.");
       scheduleSpeechRetry(speechRetries.silenceDelay());
      }else if(SpeechRetryController.isTemporary(error)){
+      releaseSpeech();
       long delay=speechRetries.onTemporaryFailure();
       if(delay>=0){
        state.setText("RECONEXIÓN AUTOMÁTICA · SIN CAPTURA");
@@ -1268,7 +1334,10 @@ public final class SenseActivity extends ComponentActivity {
      }
     }
     public void onResults(Bundle data){
-     if(mode!=MODE_SPEECH||recognizer!=current)return;
+     if(mode!=MODE_SPEECH||recognizer!=current||!speechInFlight)return;
+     speechInFlight=false;
+     cancelSpeechWatchdog();
+     speechTiming.finalResult(SystemClock.elapsedRealtime());
      ArrayList<String> matches=data.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
      String phrase=matches!=null&&!matches.isEmpty()?matches.get(0).trim():"";
      if(!phrase.isEmpty()){
@@ -1282,60 +1351,33 @@ public final class SenseActivity extends ComponentActivity {
        // Opt-in only; do not submit recognized speech automatically.
       speechRetries.reset();
       if(visual!=null){visual.setEnergy(.75f);visual.setDetected(true);}
-     }
+     }else keepUnconfirmedPartial();
      if(cloudMascot!=null)cloudMascot.setSpeaking(false);
      state.setText("FRASE RECIBIDA · REANUDANDO");
-     releaseSpeech();
-     scheduleSpeechRetry(speechRetries.silenceDelay());
+     scheduleSpeechRetry(speechRetries.phraseDelay());
     }
     public void onPartialResults(Bundle data){
-     if(mode!=MODE_SPEECH||recognizer!=current)return;
+     if(mode!=MODE_SPEECH||recognizer!=current||!speechInFlight)return;
      ArrayList<String> partial=data.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
      if(partial!=null&&!partial.isEmpty()){
       speechPartialResults++;
       partialTranscript=partial.get(0).trim();
       if(!partialTranscript.isEmpty()){
          if(cloudMascot!=null)cloudMascot.setSpeaking(true);
-         speechWatchdog.partialResult(SystemClock.elapsedRealtime());
+         long now=SystemClock.elapsedRealtime();
+         speechWatchdog.partialResult(now);
+         speechTiming.partial(now);
        result.setText(partialTranscript);
+       syncWideText();
          if(translationStatus!=null)translationMessage("Transcripción en vivo. Traducí únicamente cuando quieras.");
         }
      }
     }
     public void onEvent(int event,Bundle params){}
    });
-   Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,recognizedLanguage());
-   intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
-   // Advisory to speech services: wait longer before ending a spoken phrase.
-   // Some Android recognizers may ignore this suggestion.
-   intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,3000L);
-   intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,1800L);
-   intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
-   OpeningAudio.stop();
-   beginSpeechWatchdog(current);
-   current.startListening(intent);
-  }catch(SecurityException permissionError){
-   releaseSpeech();
-   state.setText("MICRÓFONO SIN PERMISO");
-   detail.setText("Android denegó el micrófono. Autorizalo antes de iniciar otra sesión.");
-   stopAll(false);
-  }catch(Exception ex){
-   releaseSpeech();
-   long delay=speechRetries.onTemporaryFailure();
-   if(delay>=0&&mode==MODE_SPEECH){
-    state.setText("INTENTANDO RECUPERAR MICRÓFONO");
-    detail.setText("No se pudo iniciar el servicio de voz. Reintentando sin perder la sesión.");
-    scheduleSpeechRetry(delay);
-   }else{
-    state.setText("TRANSCRIPCIÓN DETENIDA");
-    detail.setText("No se pudo iniciar el reconocimiento: "+ex.getMessage());
-    stopAll(false);
-   }
-  }
  }
  private void releaseSpeech(){
+  speechInFlight=false;
   cancelSpeechWatchdog();
   if(recognizer!=null){
    SpeechRecognizer old=recognizer;
@@ -1622,6 +1664,7 @@ public final class SenseActivity extends ComponentActivity {
   });
  }
  private void stopAll(boolean show){
+  if(mode==MODE_SPEECH)keepUnconfirmedPartial();
   invalidateTranslation(); // Do not write late ML Kit results after closing the journal.
   cancelSpeechRetry();speechRetries.reset();
   soundSession++;

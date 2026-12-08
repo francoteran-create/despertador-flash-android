@@ -5,6 +5,10 @@ sonidos del entorno, recibir avisos, usar alarmas y convertir voz en texto.
 El reconocimiento de sonidos es probabilístico y NO sustituye dispositivos
 certificados de seguridad ni servicios de emergencia.
 
+## BIM BAM 4.61 · Experiencia y rendimiento
+
+Transcripción reutiliza el reconocedor entre frases y guarda la conversación por grupos. Se renovaron los controles de Bloques de neón y Viborita. La apertura agrega la frase BIM BAM sobre negro. [MASTER de la versión](docs/master-experiencia-4.61.md) · [Prueba de transcripción local](docs/sherpa-host-4.61.md)
+
 ## BIM BAM 4.60 · Audio de apertura
 
 El audio del logo continúa por las pantallas de BIM BAM. Se puede apagar desde Ajustes. [MASTER de la versión](docs/master-audio-apertura-4.60.md)

@@ -18,6 +18,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
@@ -348,17 +349,17 @@ private fun BlockScreen(
             val landscape = maxWidth > maxHeight * 1.4f && maxWidth >= 560.dp
             if (landscape) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    GameBoard(game, updates, effect, Modifier.weight(1f).fillMaxHeight())
+                    BlockPlayfield(model, updates, effect, Modifier.weight(1f).fillMaxHeight())
                     Column(Modifier.weight(.9f).fillMaxHeight().verticalScroll(rememberScrollState())) {
                         GameDetails(game.score, game.next, model.record, playerName, microphone, detected, listening, toggleMic)
-                        PlayControls(model)
+                        BlockResume(model)
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     GameDetails(game.score, game.next, model.record, playerName, microphone, detected, listening, toggleMic)
-                    GameBoard(game, updates, effect, Modifier.weight(1f).fillMaxWidth())
-                    PlayControls(model)
+                    BlockPlayfield(model, updates, effect, Modifier.weight(1f).fillMaxWidth())
+                    BlockResume(model)
                 }
             }
         }
@@ -410,8 +411,7 @@ private fun GameDetails(score: Int, next: BlockShape, record: Int, playerName: S
 }
 
 @Composable
-private fun PlayControls(model: NeonGameModel) {
-    val enabled = remember(model.revision, model.paused) { !model.paused && !model.game.ended && model.game.pending.isEmpty() }
+private fun BlockResume(model: NeonGameModel) {
     if (model.paused || model.game.ended) {
         OutlinedButton(onClick = {
             if (model.game.ended) { model.update { reset(model.clock()) }; model.session++ }
@@ -420,8 +420,14 @@ private fun PlayControls(model: NeonGameModel) {
             Text(if (model.game.ended) "Jugar otra vez" else "Continuar partida")
         }
     }
+}
+
+@Composable
+private fun BlockPlayfield(model: NeonGameModel, revision: Int, effect: Animatable<Float, *>, modifier: Modifier) {
     val view = LocalView.current
+    val enabled = model.foreground && !model.paused && !model.game.ended && model.game.pending.isEmpty()
     fun press(feedback: Int, action: NeonBlocks.() -> Unit) {
+        if (!model.foreground || model.paused || model.game.ended || model.game.pending.isNotEmpty()) return
         val before = model.game.active
         val board = model.game.board
         model.update(action)
@@ -429,22 +435,44 @@ private fun PlayControls(model: NeonGameModel) {
             view.performHapticFeedback(feedback)
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        RepeatMove("←", "Mover a la izquierda", enabled) { press(HapticFeedbackConstants.CLOCK_TICK) { shift(-1, model.clock()) } }
-        TextButton(onClick = { press(HapticFeedbackConstants.KEYBOARD_TAP) { turn(model.clock()) } },
-            enabled = enabled, modifier = controlSize("Girar pieza")) { Text("↻", fontSize = 23.sp) }
-        TextButton(onClick = { press(HapticFeedbackConstants.LONG_PRESS) { hardDrop(model.clock()) } },
-            enabled = enabled, modifier = controlSize("Caída instantánea")) { Text("↓", fontSize = 23.sp) }
-        RepeatMove("→", "Mover a la derecha", enabled) { press(HapticFeedbackConstants.CLOCK_TICK) { shift(1, model.clock()) } }
+    Box(modifier) {
+        GameBoard(model.game, revision, effect, Modifier.matchParentSize())
+        Column(Modifier.matchParentSize()) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                BlockSide("←", stringResource(R.string.blocks_left), enabled, Modifier.weight(1f).fillMaxHeight()) {
+                    press(HapticFeedbackConstants.CLOCK_TICK) { shift(-1, model.clock()) }
+                }
+                BlockTap("↻", stringResource(R.string.blocks_rotate), enabled, Modifier.weight(1f).fillMaxHeight()) {
+                    press(HapticFeedbackConstants.KEYBOARD_TAP) { turn(model.clock()) }
+                }
+                BlockSide("→", stringResource(R.string.blocks_right), enabled, Modifier.weight(1f).fillMaxHeight()) {
+                    press(HapticFeedbackConstants.CLOCK_TICK) { shift(1, model.clock()) }
+                }
+            }
+            BlockTap("↓", stringResource(R.string.blocks_drop), enabled, Modifier.fillMaxWidth().height(52.dp)) {
+                press(HapticFeedbackConstants.LONG_PRESS) { hardDrop(model.clock()) }
+            }
+        }
     }
 }
 
 @Composable
-private fun RepeatMove(symbol: String, label: String, enabled: Boolean, action: () -> Unit) {
+private fun BlockTap(symbol: String, label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
+    Box(modifier.clickable(enabled = enabled, role = Role.Button, onClick = action)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.BottomCenter) {
+        Text(symbol, color = if (enabled) cyan else Color.Gray, fontSize = 25.sp,
+            modifier = Modifier.background(Color.Black.copy(alpha = .78f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 9.dp))
+    }
+}
+
+@Composable
+private fun BlockSide(symbol: String, label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
     val invoke by rememberUpdatedState(action)
     var pressed by remember { mutableStateOf(false) }
-    Box(controlSize(label).background(if (pressed) Color(0xFF14343D) else nearBlack, RoundedCornerShape(12.dp))
+    Box(modifier.background(if (pressed) cyan.copy(alpha = .12f) else Color.Transparent)
         .semantics {
+            contentDescription = label
             role = Role.Button
             if (!enabled) disabled()
             onClick { if (enabled) invoke(); enabled }
@@ -455,19 +483,18 @@ private fun RepeatMove(symbol: String, label: String, enabled: Boolean, action: 
                 invoke()
                 kotlinx.coroutines.coroutineScope {
                     val repeat = launch {
-                        delay(175)
-                        while (true) { invoke(); delay(62) }
+                        delay(220)
+                        while (true) { invoke(); delay(82) }
                     }
                     try { tryAwaitRelease() } finally { repeat.cancel(); pressed = false }
                 }
             })
-        }, contentAlignment = Alignment.Center) {
-        Text(symbol, color = if (enabled) cyan else Color.Gray, fontSize = 25.sp)
+        }, contentAlignment = Alignment.BottomCenter) {
+        Text(symbol, color = if (enabled) cyan else Color.Gray, fontSize = 25.sp,
+            modifier = Modifier.background(Color.Black.copy(alpha = .78f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 9.dp))
     }
 }
-
-private fun controlSize(label: String) =
-    Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = label }
 
 @Composable
 private fun GameBoard(game: NeonBlocks, revision: Int, effect: Animatable<Float, *>, modifier: Modifier) {

@@ -21,10 +21,10 @@ class SpeechWatchdogContractTest(unittest.TestCase):
 
     def test_real_callbacks_report_progress(self):
         for statement in (
-            "speechWatchdog.ready(SystemClock.elapsedRealtime());",
+            "speechWatchdog.ready(now);",
             "speechWatchdog.speechBegan(SystemClock.elapsedRealtime());",
-            "speechWatchdog.speechEnded(SystemClock.elapsedRealtime());",
-            "speechWatchdog.partialResult(SystemClock.elapsedRealtime());",
+            "speechWatchdog.speechEnded(now);",
+            "speechWatchdog.partialResult(now);",
         ):
             self.assertIn(statement, self.code)
 
@@ -34,7 +34,7 @@ class SpeechWatchdogContractTest(unittest.TestCase):
         self.assertIn("cancelSpeechWatchdog();", release)
         self.assertIn("recognizer=null;", release)
         self.assertIn("old.destroy();", release)
-        self.assertIn("if(mode!=MODE_SPEECH||recognizer!=current)return;", self.code)
+        self.assertIn("if(mode!=MODE_SPEECH||recognizer!=current||!speechInFlight)return;", self.code)
 
     def test_history_is_not_stopped_by_watchdog(self):
         start = self.code.index("private void beginSpeechWatchdog(")

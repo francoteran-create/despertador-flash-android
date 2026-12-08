@@ -25,7 +25,7 @@ class StorageSeparationTest(unittest.TestCase):
         screen = self.source("SenseActivity.java")
         self.assertIn("RecentSoundEvents.add(this,label,score)", screen)
         self.assertIn("if(screenMode==MODE_SOUND){\n   history=null;", screen)
-        self.assertIn("history.begin(type);", screen)
+        self.assertIn("history.begin(type,true);", screen)
         self.assertIn("showRecentSounds();", screen)
 
     def test_conversations_remain_eligible_for_files_and_backup(self):

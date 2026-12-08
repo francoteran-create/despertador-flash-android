@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
@@ -100,6 +101,11 @@ class GestureControlActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                leaveControl()
+            }
+        })
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val stored = runCatching(personalStore::load)
         examples = stored.getOrDefault(emptyMap())
@@ -123,9 +129,7 @@ class GestureControlActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        generation++
-        closing = false
-        if (camera != null) stopSession()
+        stopManually()
         super.onPause()
     }
 
@@ -134,13 +138,16 @@ class GestureControlActivity : ComponentActivity() {
         if (!hasFocus && (camera != null || closing)) stopManually()
     }
 
+    private fun leaveControl() {
+        stopManually()
+        finish()
+    }
+
     private fun stopManually() {
+        generation++
+        if (camera == null) return
         closing = true
-        val run = ++generation
-        stopSession { released ->
-            if (released) GestureTorch.restore(this)
-            if (generation == run) closing = false
-        }
+        stopSession { closing = false }
     }
 
     private fun startRequested(testOnly: Boolean = false) {
@@ -203,10 +210,7 @@ class GestureControlActivity : ComponentActivity() {
         latencyMs = 0
         status = "Cámara apagada"
         if (prior == null) afterRelease?.invoke(true)
-        else prior.close { released ->
-            if (afterRelease != null) afterRelease(released)
-            else if (released) GestureTorch.restore(this)
-        }
+        else prior.close(afterRelease)
     }
 
     private fun switchCamera() {
@@ -218,8 +222,8 @@ class GestureControlActivity : ComponentActivity() {
         val name = trainingName
         val run = ++generation
         stopSession { released ->
-            if (generation != run) return@stopSession
             closing = false
+            if (generation != run) return@stopSession
             if (released && hasWindowFocus() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 trainingName = name
                 startSession()
@@ -370,12 +374,9 @@ class GestureControlActivity : ComponentActivity() {
                 val run = ++generation
                 status = "Cerrando cámara…"
                 stopSession { released ->
-                    if (generation != run || !hasWindowFocus() ||
-                        !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        if (released) GestureTorch.restore(this)
-                        return@stopSession
-                    }
                     closing = false
+                    if (generation != run || !hasWindowFocus() ||
+                        !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@stopSession
                     if (!released) {
                         latestAction = "Android aún estaba cerrando la cámara. Volvé a iniciar el gesto."
                         return@stopSession
@@ -384,7 +385,6 @@ class GestureControlActivity : ComponentActivity() {
                         latestAction = "Acción detenida para dar prioridad a la alarma."
                         return@stopSession
                     }
-                    if (!action.usesTorch) GestureTorch.restore(this)
                     showOutcome(actions.execute(binding, ::openFavorites))
                 }
             }
@@ -441,7 +441,7 @@ class GestureControlActivity : ComponentActivity() {
         val scroll = rememberScrollState()
         LaunchedEffect(teaching, feed) { if (teaching || feed != null) scroll.scrollTo(0) }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp)) {
-            NeonHeader(stringResource(R.string.gesture_control), ::finish)
+            NeonHeader(stringResource(R.string.gesture_control), ::leaveControl)
             Button(onClick = { startRequested() }, enabled = !locked && !teaching,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("ACTIVAR CONTROL GESTUAL") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

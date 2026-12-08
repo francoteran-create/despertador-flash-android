@@ -35,6 +35,10 @@ internal object OpeningAudio : DefaultLifecycleObserver {
         context.getSharedPreferences(MainActivity.PREF, Context.MODE_PRIVATE)
 
     @JvmStatic
+    fun isAvailable(context: Context): Boolean =
+        runCatching { context.assets.openFd("private/opening.mp3").use { it.length > 0 } }.getOrDefault(false)
+
+    @JvmStatic
     fun isEnabled(context: Context): Boolean = preferences(context).getBoolean(preferenceKey, true)
 
     @JvmStatic
@@ -46,7 +50,7 @@ internal object OpeningAudio : DefaultLifecycleObserver {
 
     @MainThread
     fun prepare(context: Context) {
-        if (session != null || !isEnabled(context) || AlarmEffectsService.activeId >= 0) return
+        if (session != null || !isAvailable(context) || !isEnabled(context) || AlarmEffectsService.activeId >= 0) return
         val app = context.applicationContext
         val audio = app.getSystemService(AudioManager::class.java) ?: return
 
@@ -64,7 +68,7 @@ internal object OpeningAudio : DefaultLifecycleObserver {
                 if (session === current) stop()
                 true
             }
-            app.resources.openRawResourceFd(R.raw.bim_bam_opening).use { source ->
+            app.assets.openFd("private/opening.mp3").use { source ->
                 player.setDataSource(source.fileDescriptor, source.startOffset, source.length)
             }
             ProcessLifecycleOwner.get().lifecycle.addObserver(this)
@@ -86,7 +90,7 @@ internal object OpeningAudio : DefaultLifecycleObserver {
         session?.let(::startWhenReady)
     }
 
-    override fun onStop(owner: LifecycleOwner) {
+    override fun onPause(owner: LifecycleOwner) {
         stop()
     }
 

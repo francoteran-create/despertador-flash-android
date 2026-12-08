@@ -192,7 +192,7 @@ public class MainActivity extends ComponentActivity {
   dialog.show();
  }
 
- @Override public void onBackPressed(){if(alarmActive){new AlertDialog.Builder(this).setTitle("Alarma activa").setMessage("Confirmá que estás despierto para detener la alarma.").setPositiveButton("Entendido",null).show();return;}if(alarmsPage||timerPage||communicationPage||settingsPage){alarmsPage=false;timerPage=false;communicationPage=false;settingsPage=false;render();return;}super.onBackPressed();}
+ @Override public void onBackPressed(){if(quickGesture!=null)quickGesture.cancel(null);if(alarmActive){new AlertDialog.Builder(this).setTitle("Alarma activa").setMessage("Confirmá que estás despierto para detener la alarma.").setPositiveButton("Entendido",null).show();return;}if(alarmsPage||timerPage||communicationPage||settingsPage){alarmsPage=false;timerPage=false;communicationPage=false;settingsPage=false;render();return;}super.onBackPressed();}
  @Override protected void onNewIntent(Intent i){
   super.onNewIntent(i);setIntent(i);
   pendingAlarmLaunch=i.getBooleanExtra("ring",false);
@@ -657,16 +657,18 @@ public class MainActivity extends ComponentActivity {
  }
  void renderSettingsPage(){
   setupPage();pageTitle("CONFIGURACIÓN");
-  Switch openingAudio=new Switch(this);
-  openingAudio.setText(R.string.opening_audio_setting);
-  openingAudio.setTextColor(Color.WHITE);
-  openingAudio.setTextSize(17);
-  openingAudio.setMinHeight(dp(48));
-  openingAudio.setPadding(dp(12),dp(9),dp(12),dp(9));
-  openingAudio.setChecked(OpeningAudio.isEnabled(this));
-  openingAudio.setOnCheckedChangeListener((control,enabled)->OpeningAudio.setEnabled(this,enabled));
-  root.addView(openingAudio);
-  root.addView(txt(getString(R.string.opening_audio_setting_detail),13));
+  if(OpeningAudio.isAvailable(this)){
+   Switch openingAudio=new Switch(this);
+   openingAudio.setText(R.string.opening_audio_setting);
+   openingAudio.setTextColor(Color.WHITE);
+   openingAudio.setTextSize(17);
+   openingAudio.setMinHeight(dp(48));
+   openingAudio.setPadding(dp(12),dp(9),dp(12),dp(9));
+   openingAudio.setChecked(OpeningAudio.isEnabled(this));
+   openingAudio.setOnCheckedChangeListener((control,enabled)->OpeningAudio.setEnabled(this,enabled));
+   root.addView(openingAudio);
+   root.addView(txt(getString(R.string.opening_audio_setting_detail),13));
+  }
   int firstSetting=root.getChildCount();
   root.addView(section("PERSONALIZACIÓN"));
   AuroraHeroCloudView mascotPreview=new AuroraHeroCloudView(this);root.addView(mascotPreview,new LinearLayout.LayoutParams(-1,dp(160)));

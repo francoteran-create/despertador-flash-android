@@ -61,7 +61,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     h=styles["AuroraHead"];body=styles["AuroraBody"];small=styles["AuroraSmall"]
     story=[
         paragraph("BIM BAM | MASTER DE CONTINUIDAD",styles["AuroraTitle"]),
-        paragraph("Beta 4.60 · Audio de apertura",small),
+        paragraph("Beta 4.61 · Experiencia y rendimiento",small),
         Spacer(1,4),
     ]
     def head(text):story.append(paragraph(text,h))
@@ -73,7 +73,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         ("Paquete independiente","com.despertadorflash.beta427"),
         ("Repositorio",REPO),
         ("Rama de trabajo",branch),
-        ("Base técnica","32a9e39 · BIM BAM 4.59"),
+        ("Base técnica","6511d2e · BIM BAM 4.60"),
         ("Rama auditada de 4.33",AUDITED_BRANCH),
         ("Commit exacto",commit),
         ("Instalador","Solo ARM64 / 64 bits - Galaxy S9+"),
@@ -94,13 +94,18 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
     story.append(table)
     current_bytes = apk.stat().st_size
     reduction = (1 - current_bytes / BASE_APK_BYTES) * 100
-    delta = current_bytes - 131_261_382
-    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Variación frente a 4.59 local: {delta:+,} bytes ({delta/131_261_382*100:+.2f} %). Variación frente a 4.35 local: -{reduction:.2f} %.")
+    delta = current_bytes - 134_159_743
+    add(f"APK ARM64. Esta versión: {current_bytes:,} bytes. Variación frente a 4.60 local: {delta:+,} bytes ({delta/134_159_743*100:+.2f} %). Variación frente a 4.35 local: -{reduction:.2f} %.")
     head("1 | ESTADO REAL DE ESTA ENTREGA")
     add(evidence)
+    release = (ROOT / "docs/master-experiencia-4.61.md").read_text(encoding="utf-8")
+    release_heading, *release_body = release.strip().split("\n\n")
+    head(release_heading.removeprefix("# "))
+    for summary in release_body:
+        add(summary)
     opening = (ROOT / "docs/master-audio-apertura-4.60.md").read_text(encoding="utf-8")
     opening_heading, *opening_body = opening.strip().split("\n\n")
-    head(opening_heading.removeprefix("# "))
+    head(opening_heading.removeprefix("# ") + " | Histórico")
     for summary in opening_body:
         add(summary)
     identity = (ROOT / "docs/master-bim-bam-4.59.md").read_text(encoding="utf-8")
@@ -382,7 +387,7 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         "preparacion comercial 20%. Validar en dispositivos reales.")
     head("5 | PRUEBA SIGUIENTE EN GALAXY S9+")
     for line in [
-        "Instalar BIM BAM 4.60 BETA ARM64. Si Android rechaza la actualización por firma, conservar la instalación existente y sus datos locales.",
+        "Instalar BIM BAM 4.61 BETA ARM64. Si Android rechaza la actualización por firma, conservar la instalación existente y sus datos locales.",
         "COMUNICAR > SENTIR LA MUSICA: autorizar microfono; "
         "probar música con graves cercanos y vibración.",
         "MUSICA: elegir SUAVE, MEDIO y FUERTE; verificar "
@@ -529,13 +534,13 @@ def create_master(path: Path, commit: str, branch: str, version: str, apk: Path,
         canvas.line(18*mm,14*mm,w-18*mm,14*mm)
         canvas.setFont("Helvetica",7)
         canvas.setFillColor(grey)
-        canvas.drawString(18*mm,10*mm,"BIM BAM - 4.60 BETA - Proyecto Cero")
+        canvas.drawString(18*mm,10*mm,"BIM BAM - 4.61 BETA - Proyecto Cero")
         canvas.drawRightString(w-18*mm,10*mm,"Página "+str(pdf.page))
         canvas.restoreState()
     doc=SimpleDocTemplate(
         str(path),pagesize=A4,leftMargin=19*mm,rightMargin=19*mm,
         topMargin=17*mm,bottomMargin=20*mm,
-        title="BIM BAM MASTER 4.60 - Audio de apertura, compilado y validación")
+        title="BIM BAM MASTER 4.61 - Experiencia, compilado y validación")
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
 
 def test_evidence() -> str:
@@ -565,12 +570,14 @@ def main():
     branch = args.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     version_text = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
     version = re.search(r"versionName\s+'([^']+)'", version_text)
-    if not version or version[1] != "4.60-bim-bam-beta":
+    if not version or version[1] != "4.61-bim-bam-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
     if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
         raise RuntimeError("Se necesita una APK ARM64 completa")
     with ZipFile(built[0]) as apk:
+        if any(name.endswith(".mp3") or name.startswith("assets/private/") for name in apk.namelist()):
+            raise RuntimeError("La APK pública contiene audio reservado para pruebas privadas")
         dex_files = [apk.read(name) for name in apk.namelist() if re.fullmatch(r"classes[0-9]*\.dex", name)]
         if not dex_files or any(b"Lcom/despertadorflash/Truco" in dex for dex in dex_files):
             raise RuntimeError("La APK activa debe excluir las clases de Truco")
@@ -662,15 +669,15 @@ def main():
     evidence = test_evidence()
 
     OUT.mkdir(exist_ok=True)
-    target = OUT / "BIM_BAM_4_60_ARM64.zip"
-    apk_name = "BIM_BAM_4_60_ARM64.apk"
+    target = OUT / "BIM_BAM_4_61_ARM64.zip"
+    apk_name = "BIM_BAM_4_61_ARM64.apk"
     with TemporaryDirectory(dir=OUT) as directory:
         staging = Path(directory)
-        pdf = staging / "BIM_BAM_4_60_MASTER.pdf"
+        pdf = staging / "BIM_BAM_4_61_MASTER.pdf"
         create_master(pdf, commit, branch, version[1], built[0], evidence)
         if not pdf.read_bytes().startswith(b"%PDF-"):
             raise RuntimeError("El MASTER no es un PDF válido")
-        report = staging / "BIM_BAM_4_60_OPTIMIZACION.md"
+        report = staging / "BIM_BAM_4_61_OPTIMIZACION.md"
         report.write_text(comparison(built[0]), encoding="utf-8")
         staged_zip = staging / target.name
         with ZipFile(staged_zip, "w", ZIP_DEFLATED, compresslevel=3) as bundle:

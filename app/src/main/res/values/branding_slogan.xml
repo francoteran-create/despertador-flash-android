@@ -2,4 +2,5 @@
 <resources>
     <string name="brand_slogan">VIBRÁ CONMIGO</string>
     <bool name="brand_show_translated_slogan">false</bool>
+    <string name="opening_new_slogan">VAMOS A HACER TU MUNDO VIBRAR</string>
 </resources>

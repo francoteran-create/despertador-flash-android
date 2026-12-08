@@ -1,6 +1,8 @@
 package com.despertadorflash
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Rule
 import org.junit.Test
@@ -26,9 +28,16 @@ class NeonGamesTest {
         compose.onNodeWithText("Micrófono apagado").assertIsDisplayed()
         compose.onNodeWithText("ESCUCHAR").assertHasClickAction()
         compose.onNodeWithText("Jugar").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Mover arriba").assertHasClickAction()
-        compose.onNodeWithText("Pausar").performClick()
-        compose.onNodeWithContentDescription("Mover arriba").assertIsNotEnabled()
+        val joystick = compose.onNodeWithContentDescription("Joystick de Viborita")
+        joystick.performScrollTo().assertIsDisplayed()
+        joystick.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+        joystick.performTouchInput {
+            down(center)
+            moveTo(center - Offset(0f, height * .37f))
+            up()
+        }
+        compose.onNodeWithText("Pausar").performScrollTo().performClick()
+        joystick.assertIsNotEnabled()
     }
 
     @Test fun sectorOpensBoardAndExitsWithoutStartingTheMicrophone() {
@@ -37,10 +46,10 @@ class NeonGamesTest {
         compose.onNodeWithText("Micrófono apagado").assertIsDisplayed()
         compose.onNodeWithContentDescription("Mover a la izquierda").performClick()
         compose.onNodeWithContentDescription("Girar pieza").performClick()
-        compose.onNodeWithContentDescription("Caída instantánea").performClick()
+        compose.onNodeWithContentDescription("Caída definitiva").performClick()
         compose.onNodeWithContentDescription("Opciones de la partida").performClick()
         compose.onNodeWithText("Pausar").performClick()
-        compose.onNodeWithContentDescription("Caída instantánea").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Caída definitiva").assertIsNotEnabled()
         compose.onNodeWithText("Continuar partida").performClick()
         compose.onNodeWithContentDescription("Opciones de la partida").performClick()
         compose.onNodeWithText("Salir").performClick()

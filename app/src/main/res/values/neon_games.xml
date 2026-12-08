@@ -60,4 +60,9 @@
     <string name="snake_down">Mover abajo</string>
     <string name="snake_left">Mover a la izquierda</string>
     <string name="snake_right">Mover a la derecha</string>
+    <string name="blocks_left">Mover a la izquierda</string>
+    <string name="blocks_right">Mover a la derecha</string>
+    <string name="blocks_rotate">Girar pieza</string>
+    <string name="blocks_drop">Caída definitiva</string>
+    <string name="snake_joystick">Joystick de Viborita</string>
 </resources>

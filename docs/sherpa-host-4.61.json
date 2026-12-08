@@ -1,0 +1,230 @@
+{
+  "kroko": {
+    "engine": "kroko",
+    "weight_bytes": 155832407,
+    "init_ms": 6155.9,
+    "peak_rss_kib": 304340,
+    "threads": 2,
+    "sample_f0_hz": {
+      "kroko_sample": 171.1,
+      "language_sample": 128.0,
+      "google_sample": 133.3
+    },
+    "trials": [
+      {
+        "sample": "kroko_sample",
+        "condition": "clean",
+        "audio_ms": 5329,
+        "first_partial_input_ms": 1500,
+        "partial_cpu_wall_ms": 177.4,
+        "finished_ms": 697.0,
+        "cpu_ms": 919.9,
+        "output": "No preguntes si puede hacer tu país por ti, pregunta qué puedes hacer tú por tu país"
+      },
+      {
+        "sample": "kroko_sample",
+        "condition": "attenuated_12db",
+        "audio_ms": 5329,
+        "first_partial_input_ms": 1500,
+        "partial_cpu_wall_ms": 96.9,
+        "finished_ms": 494.3,
+        "cpu_ms": 644.1,
+        "output": "No preguntes qué puede hacer tu país por ti, pregunta qué puedes hacer tú por tu país"
+      },
+      {
+        "sample": "kroko_sample",
+        "condition": "noise_8db",
+        "audio_ms": 5329,
+        "first_partial_input_ms": 1500,
+        "partial_cpu_wall_ms": 115.0,
+        "finished_ms": 478.4,
+        "cpu_ms": 620.5,
+        "output": "No preguntes si puede hacer tu país por fin, pregunta qué puedes hacer tú por tu país"
+      },
+      {
+        "sample": "language_sample",
+        "condition": "clean",
+        "audio_ms": 2448,
+        "first_partial_input_ms": 1500,
+        "partial_cpu_wall_ms": 58.7,
+        "finished_ms": 209.4,
+        "cpu_ms": 288.1,
+        "output": "Más vale pájaro en mano que cien volando"
+      },
+      {
+        "sample": "language_sample",
+        "condition": "attenuated_12db",
+        "audio_ms": 2448,
+        "first_partial_input_ms": 1500,
+        "partial_cpu_wall_ms": 91.6,
+        "finished_ms": 209.3,
+        "cpu_ms": 290.8,
+        "output": "Más vale un pájaro en mano que siguen volando"
+      },
+      {
+        "sample": "language_sample",
+        "condition": "noise_8db",
+        "audio_ms": 2448,
+        "first_partial_input_ms": 1500,
+        "partial_cpu_wall_ms": 138.4,
+        "finished_ms": 276.7,
+        "cpu_ms": 296.8,
+        "output": "Más vale, pájaro en mano que tienen volando"
+      },
+      {
+        "sample": "google_sample",
+        "condition": "clean",
+        "audio_ms": 1554,
+        "first_partial_input_ms": 1500,
+        "partial_cpu_wall_ms": 55.6,
+        "finished_ms": 57.4,
+        "cpu_ms": 118.4,
+        "output": "Estoy bien"
+      },
+      {
+        "sample": "google_sample",
+        "condition": "attenuated_12db",
+        "audio_ms": 1554,
+        "first_partial_input_ms": 1500,
+        "partial_cpu_wall_ms": 166.0,
+        "finished_ms": 167.8,
+        "cpu_ms": 167.6,
+        "output": "Estoy"
+      },
+      {
+        "sample": "google_sample",
+        "condition": "noise_8db",
+        "audio_ms": 1554,
+        "first_partial_input_ms": 1500,
+        "partial_cpu_wall_ms": 181.7,
+        "finished_ms": 192.2,
+        "cpu_ms": 223.3,
+        "output": "Estoy bien,"
+      },
+      {
+        "sample": "sequence_three_clips",
+        "condition": "gap_0.35s",
+        "audio_ms": 10031,
+        "first_partial_input_ms": 1500,
+        "partial_cpu_wall_ms": 222.6,
+        "finished_ms": 1374.4,
+        "cpu_ms": 1509.8,
+        "output": "No preguntes si puede hacer tu país por ti, pregunta qué puedes hacer tú por tu país Estoy bien"
+      }
+    ]
+  },
+  "whisper": {
+    "engine": "whisper",
+    "weight_bytes": 102793173,
+    "init_ms": 740.5,
+    "peak_rss_kib": 335240,
+    "threads": 2,
+    "sample_f0_hz": {
+      "kroko_sample": 171.1,
+      "language_sample": 128.0,
+      "google_sample": 133.3
+    },
+    "trials": [
+      {
+        "sample": "kroko_sample",
+        "condition": "clean",
+        "audio_ms": 5329,
+        "first_partial_input_ms": null,
+        "partial_cpu_wall_ms": null,
+        "finished_ms": 1652.4,
+        "cpu_ms": 1245.1,
+        "output": "No preguntes qué puede hacer tu país por ti, te gusta qué puede hacer que un por tu país."
+      },
+      {
+        "sample": "kroko_sample",
+        "condition": "attenuated_12db",
+        "audio_ms": 5329,
+        "first_partial_input_ms": null,
+        "partial_cpu_wall_ms": null,
+        "finished_ms": 1287.1,
+        "cpu_ms": 1318.8,
+        "output": "No preguntes qué puede hacer tu país por ti, te gusta que puedes hacer que un por tu país."
+      },
+      {
+        "sample": "kroko_sample",
+        "condition": "noise_8db",
+        "audio_ms": 5329,
+        "first_partial_input_ms": null,
+        "partial_cpu_wall_ms": null,
+        "finished_ms": 724.3,
+        "cpu_ms": 721.8,
+        "output": "Pero en esta que puedes hacer 4-5."
+      },
+      {
+        "sample": "language_sample",
+        "condition": "clean",
+        "audio_ms": 2448,
+        "first_partial_input_ms": null,
+        "partial_cpu_wall_ms": null,
+        "finished_ms": 930.5,
+        "cpu_ms": 796.2,
+        "output": "más vale, pájaro en mano que sien volando"
+      },
+      {
+        "sample": "language_sample",
+        "condition": "attenuated_12db",
+        "audio_ms": 2448,
+        "first_partial_input_ms": null,
+        "partial_cpu_wall_ms": null,
+        "finished_ms": 581.2,
+        "cpu_ms": 688.6,
+        "output": "más vale, bajaron en manos que siempre volando"
+      },
+      {
+        "sample": "language_sample",
+        "condition": "noise_8db",
+        "audio_ms": 2448,
+        "first_partial_input_ms": null,
+        "partial_cpu_wall_ms": null,
+        "finished_ms": 467.7,
+        "cpu_ms": 596.9,
+        "output": "más vale pasar el mano que tiempo lo andó."
+      },
+      {
+        "sample": "google_sample",
+        "condition": "clean",
+        "audio_ms": 1554,
+        "first_partial_input_ms": null,
+        "partial_cpu_wall_ms": null,
+        "finished_ms": 348.7,
+        "cpu_ms": 490.6,
+        "output": "estoy bien, ¿y tú?"
+      },
+      {
+        "sample": "google_sample",
+        "condition": "attenuated_12db",
+        "audio_ms": 1554,
+        "first_partial_input_ms": null,
+        "partial_cpu_wall_ms": null,
+        "finished_ms": 381.7,
+        "cpu_ms": 451.1,
+        "output": "estoy bien, ¿y tú?"
+      },
+      {
+        "sample": "google_sample",
+        "condition": "noise_8db",
+        "audio_ms": 1554,
+        "first_partial_input_ms": null,
+        "partial_cpu_wall_ms": null,
+        "finished_ms": 490.9,
+        "cpu_ms": 513.6,
+        "output": "Estos bien, ¿y tú?"
+      },
+      {
+        "sample": "sequence_three_clips",
+        "condition": "gap_0.35s",
+        "audio_ms": 10031,
+        "first_partial_input_ms": null,
+        "partial_cpu_wall_ms": null,
+        "finished_ms": 1410.4,
+        "cpu_ms": 1383.8,
+        "output": "No preguntas que puede hacer tu país por ti, te aguanta que puedes hacer que un por tu país."
+      }
+    ]
+  }
+}

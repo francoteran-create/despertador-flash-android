@@ -11,7 +11,7 @@ internal object GestureTorch {
     private var manager: CameraManager? = null
     private var rearId: String? = null
     private var physicalOn: Boolean? = null
-    private var requestedOn = false
+    private var ownsLamp = false
 
     fun prepare(context: Context) {
         if (manager != null) return
@@ -24,7 +24,10 @@ internal object GestureTorch {
             } ?: return
             service.registerTorchCallback(object : CameraManager.TorchCallback() {
                 override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
-                    if (cameraId == id) physicalOn = enabled
+                    if (cameraId == id) {
+                        physicalOn = enabled
+                        if (!enabled) ownsLamp = false
+                    }
                 }
 
                 override fun onTorchModeUnavailable(cameraId: String) {
@@ -45,14 +48,14 @@ internal object GestureTorch {
         val enable = when (action) {
             GestureAction.TORCH_ON -> true
             GestureAction.TORCH_OFF -> false
-            GestureAction.TORCH_TOGGLE -> if (requestedOn) false else {
+            GestureAction.TORCH_TOGGLE -> {
                 physicalOn?.not() ?: return GestureActions.Outcome(false, "Android aún no confirmó el estado del LED. Volvé a intentar.")
             }
             else -> return GestureActions.Outcome(false, "Acción de linterna desconocida.")
         }
         return try {
             service.setTorchMode(id, enable)
-            requestedOn = enable
+            ownsLamp = enable
             physicalOn = enable
             GestureActions.Outcome(true, if (enable) "Linterna encendida" else "Linterna apagada")
         } catch (_: Exception) {
@@ -60,14 +63,10 @@ internal object GestureTorch {
         }
     }
 
-    fun restore(context: Context) {
-        if (requestedOn && physicalOn != true) apply(context, GestureAction.TORCH_ON)
-    }
-
     @JvmStatic
     fun yieldToAlarm() {
-        if (!requestedOn) return
-        requestedOn = false
+        if (!ownsLamp) return
+        ownsLamp = false
         rearId?.let { id -> runCatching { manager?.setTorchMode(id, false) } }
     }
 }

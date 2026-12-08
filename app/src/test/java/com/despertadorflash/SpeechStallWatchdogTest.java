@@ -28,8 +28,9 @@ public class SpeechStallWatchdogTest {
   clock.started(0L);
   clock.speechBegan(1000L);
   clock.speechEnded(4000L);
-  assertFalse(clock.timedOut(21999L));
-  assertTrue(clock.timedOut(22000L));
+  clock.partialResult(5000L);
+  assertFalse(clock.timedOut(10999L));
+  assertTrue(clock.timedOut(11000L));
   assertTrue(clock.timeoutReason().contains("palabras finales"));
  }
  @Test public void stoppingPreventsLateTimeouts(){

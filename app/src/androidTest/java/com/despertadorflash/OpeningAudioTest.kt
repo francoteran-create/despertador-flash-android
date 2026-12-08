@@ -10,12 +10,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assume.assumeTrue
 
 class OpeningAudioTest {
     private val target = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test fun packagedTrackIsSeekableAndRetainsItsDuration() {
-        target.resources.openRawResourceFd(R.raw.bim_bam_opening).use { audio ->
+        assumeTrue(OpeningAudio.isAvailable(target))
+        target.assets.openFd("private/opening.mp3").use { audio ->
             assertEquals(2_897_128L, audio.length)
             val metadata = MediaMetadataRetriever()
             try {
@@ -29,6 +31,7 @@ class OpeningAudioTest {
     }
 
     @Test fun disablingFromSettingsSurvivesActivityRecreation() {
+        assumeTrue(OpeningAudio.isAvailable(target))
         val onboarding = target.getSharedPreferences(MainActivity.PREF, 0)
         val profile = NeonIdentity.preferences(target)
         val oldSetup = onboarding.all["permissions_setup_429"] as? Boolean

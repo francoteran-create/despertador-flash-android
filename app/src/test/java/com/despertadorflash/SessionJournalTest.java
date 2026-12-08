@@ -24,6 +24,19 @@ public class SessionJournalTest {
   assertTrue(after.contains("se abrió texto de prueba"));
   assertEquals(1,completed.count());
  }
+ @Test public void batchCheckpointIsReadableBeforeTheFinalFooter() throws Exception {
+  File folder=Files.createTempDirectory("bimbam_batch").toFile();
+  SessionJournal journal=new SessionJournal(folder,"conversation.txt","Conversación");
+  journal.appendBatch(java.util.Arrays.asList("Primera frase"," ","Segunda frase"));
+  String checkpoint=new String(Files.readAllBytes(journal.file().toPath()),StandardCharsets.UTF_8);
+  assertTrue(checkpoint.contains("1. Primera frase\n2. Segunda frase"));
+  assertFalse(checkpoint.contains("SESIÓN FINALIZADA"));
+  journal.appendBatch(java.util.Collections.singletonList("Tercera frase"));
+  File completed=journal.finish("Cierre");
+  String text=new String(Files.readAllBytes(completed.toPath()),StandardCharsets.UTF_8);
+  assertTrue(text.contains("3. Tercera frase"));
+  assertTrue(text.contains("Total de eventos: 3"));
+ }
  @Test public void duplicateFileNamesAreNotSilentlyOverwritten() throws Exception {
   File folder=Files.createTempDirectory("aurora_collision").toFile();
   new SessionJournal(folder,"a.txt","TEST");

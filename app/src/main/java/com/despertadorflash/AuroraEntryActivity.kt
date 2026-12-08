@@ -1,6 +1,9 @@
 package com.despertadorflash
 
+import android.animation.ValueAnimator
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.SystemClock
@@ -20,12 +23,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +52,7 @@ import java.util.Calendar
 class AuroraEntryActivity : ComponentActivity() {
     private var handoff: Job? = null
     private var greeting by mutableStateOf(false)
+    private var slogan by mutableStateOf(false)
     private lateinit var displayName: String
     private var gender: NeonGender? = null
     private var celebrationUntil by mutableLongStateOf(0L)
@@ -56,14 +64,17 @@ class AuroraEntryActivity : ComponentActivity() {
         gender = identity.gender
         celebrationUntil = savedInstanceState?.getLong("birthday_until") ?: 0L
         greeting = savedInstanceState?.getBoolean("greeting") ?: false
-        if (!greeting) OpeningAudio.prepare(this)
+        slogan = savedInstanceState?.getBoolean("slogan") ?: false
+        if (!greeting && !slogan) OpeningAudio.prepare(this)
         setContent {
             val avatar by produceState<Bitmap?>(null) {
                 if (displayName.isNotBlank()) value = withContext(Dispatchers.IO) { NeonIdentity.menuPortrait(this@AuroraEntryActivity, 900) }
             }
             Surface(Modifier.fillMaxSize(), color = Color.Black) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
-                    if (greeting) {
+                    if (slogan) {
+                        OpeningSlogan()
+                    } else if (greeting) {
                         if (celebrationUntil != 0L) BirthdayMotion(Modifier.fillMaxSize())
                         FullAvatarGreeting(avatar, displayName, gender, celebrationUntil != 0L)
                     } else {
@@ -94,26 +105,30 @@ class AuroraEntryActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         handoff = lifecycleScope.launch {
-            if (!greeting) delay(ENTRY_MS)
-            if (displayName.isNotBlank()) {
-                greeting = true
-                if (celebrationUntil != 0L) {
-                    delay((celebrationUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
-                } else {
-                    delay(GREETING_MS)
-                    val today = Calendar.getInstance()
-                    val annual = getSharedPreferences("aurora_annual_celebrations", MODE_PRIVATE)
-                    val years = annual.getStringSet("years", emptySet()).orEmpty().toSet()
-                    val year = today.get(Calendar.YEAR)
-                    if (eligibleBirthday(NeonIdentity.preferences(this@AuroraEntryActivity).getString("birth", "").orEmpty(),
-                            today.get(Calendar.DAY_OF_MONTH), today.get(Calendar.MONTH) + 1, year, years) &&
-                        annual.edit().putStringSet("years", years + year.toString()).commit()
-                    ) {
-                        celebrationUntil = SystemClock.elapsedRealtime() + BIRTHDAY_MS
-                        delay(BIRTHDAY_MS)
+            if (!slogan) {
+                if (!greeting) delay(ENTRY_MS)
+                if (displayName.isNotBlank()) {
+                    greeting = true
+                    if (celebrationUntil != 0L) {
+                        delay((celebrationUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+                    } else {
+                        delay(GREETING_MS)
+                        val today = Calendar.getInstance()
+                        val annual = getSharedPreferences("aurora_annual_celebrations", MODE_PRIVATE)
+                        val years = annual.getStringSet("years", emptySet()).orEmpty().toSet()
+                        val year = today.get(Calendar.YEAR)
+                        if (eligibleBirthday(NeonIdentity.preferences(this@AuroraEntryActivity).getString("birth", "").orEmpty(),
+                                today.get(Calendar.DAY_OF_MONTH), today.get(Calendar.MONTH) + 1, year, years) &&
+                            annual.edit().putStringSet("years", years + year.toString()).commit()
+                        ) {
+                            celebrationUntil = SystemClock.elapsedRealtime() + BIRTHDAY_MS
+                            delay(BIRTHDAY_MS)
+                        }
                     }
                 }
+                slogan = true
             }
+            delay(SLOGAN_MS)
             if (!isFinishing && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 startActivity(Intent(this@AuroraEntryActivity, MainActivity::class.java)
                     .setAction(MainActivity.ACTION_OPEN_HOME)
@@ -130,6 +145,7 @@ class AuroraEntryActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("greeting", greeting)
+        outState.putBoolean("slogan", slogan)
         outState.putLong("birthday_until", celebrationUntil)
         super.onSaveInstanceState(outState)
     }
@@ -138,9 +154,38 @@ class AuroraEntryActivity : ComponentActivity() {
         internal const val ENTRY_MS = 2000L
         internal const val GREETING_MS = 1450L
         internal const val BIRTHDAY_MS = 4000L
+        internal const val SLOGAN_MS = 2000L
     }
 }
 
+
+@Composable
+internal fun OpeningSlogan() {
+    val context = LocalContext.current
+    val motion = remember(context) {
+        context.getSharedPreferences(MainActivity.PREF, android.content.Context.MODE_PRIVATE).getBoolean("aurora_motion", true) &&
+            (if (Build.VERSION.SDK_INT >= 26) ValueAnimator.areAnimatorsEnabled()
+             else Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f)
+    }
+    val light = remember { Animatable(if (motion) .16f else 1f) }
+    LaunchedEffect(motion) {
+        if (motion) light.animateTo(1f, tween(1050)) else light.snapTo(1f)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        val size = (maxWidth.value * .128f).coerceIn(28f, 67f)
+        Text(stringResource(R.string.opening_new_slogan),
+            modifier = Modifier.widthIn(max = 675.dp).semantics { heading() }.testTag("openingSlogan"),
+            style = TextStyle(
+                color = lerp(Color(0xFF4D1765), cyan, light.value),
+                fontFamily = graffiti,
+                fontSize = size.sp,
+                lineHeight = (size * 1.08f).sp,
+                shadow = Shadow(lerp(Color(0xFF591641), magenta, light.value),
+                    blurRadius = 2f + 21f * light.value),
+                textAlign = TextAlign.Center
+            ))
+    }
+}
 
 @Composable
 internal fun FullAvatarGreeting(avatar: Bitmap?, name: String, gender: NeonGender?, birthday: Boolean) {

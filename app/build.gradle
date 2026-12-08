@@ -6,6 +6,10 @@ plugins {
 def brand = new Properties()
 rootProject.file("config/branding.properties").withReader("UTF-8") { brand.load(it) }
 def brandName = brand.getProperty("commercialName")
+def privateAudioDir = providers.gradleProperty("privateOpeningAudioDir").orNull
+if (privateAudioDir != null && System.getenv("GITHUB_ACTIONS") == "true") {
+ throw new GradleException("El audio de apertura privado solo se admite en una compilación local.")
+}
 
 tasks.register("verifyCommercialBrand") {
  doLast {
@@ -19,6 +23,13 @@ android {
  namespace 'com.despertadorflash'
  compileSdk 35
  androidResources { noCompress += "task" }
+ if (privateAudioDir != null) {
+  def directory = file(privateAudioDir)
+  if (!new File(directory, "private/opening.mp3").isFile()) {
+   throw new GradleException("Falta private/opening.mp3 en el directorio privado indicado.")
+  }
+  sourceSets.debug.assets.srcDir(directory)
+ }
  // The offline language packages can be omitted without changing the core application.
  if (providers.gradleProperty("signLanguageAssets").orElse("true").get().toBoolean()) {
   sourceSets.main.assets.srcDir("src/sign-packages/assets")
@@ -32,8 +43,8 @@ android {
   applicationId 'com.despertadorflash'
   minSdk 24
   targetSdk 35
-  versionCode 101
-  versionName '4.60-bim-bam-beta'
+  versionCode 102
+  versionName '4.61-bim-bam-beta'
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   manifestPlaceholders = [brandLauncherIcon: brand.getProperty("launcherIcon")]
   resValue 'string', 'brand_name', brandName
