@@ -1,65 +1,61 @@
-name: Compilar BIM BAM Android 64 bits
-on:
-  workflow_dispatch:
-  workflow_call:
-  push:
-    branches: [main, aurora-sense-precision-2026-11-10]
-  pull_request:
-    branches: [main, aurora-sense-precision-2026-11-10, aurora-4.34-compose-pilot, aurora-4.35-neon-experience, aurora-4.36-slim-neon, aurora-4.37-global-clean-neon, aurora-4.38-neon-juegos, aurora-4.39-gaming, aurora-4.40-truco-legibilidad, aurora-4.41-sound-intelligence, aurora-4.42-audio-y-juegos, aurora-4.43-sign-intelligence]
+name: Auditar firmas anteriores de BIM BAM
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: read
 jobs:
-  build:
+  certificates:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
+    outputs:
+      v460: ${{ steps.verify.outputs.v460 }}
+      v461: ${{ steps.verify.outputs.v461 }}
+      v462: ${{ steps.verify.outputs.v462 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          # PR builds should record the actual feature-branch commit in MASTER,
-          # not GitHub's ephemeral merge ref.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-java@v4
+          name: BIM-BAM-4.60-ARM64
+          run-id: 48077665126
+          github-token: ${{ github.token }}
+          path: v460
+      - uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: ""
-      - name: Instalar SDK
-        run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-      - name: Preparar modelo local YAMNet
-        run: |
-          mkdir -p app/src/main/assets
-          curl --fail --location --retry 3 --silent --show-error \
-            https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite \
-            --output app/src/main/assets/yamnet.tflite
-          echo "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf  app/src/main/assets/yamnet.tflite" | sha256sum -c -
-      - name: Preparar modelos visuales locales con hash fijado
-        run: bash scripts/prepare_sign_model.sh
-      - name: Ejecutar pruebas Python
-        run: |
-          set -o pipefail
-          mkdir -p build
-          python3 -B -m unittest discover -s scripts/tests -p 'test_*.py' -v 2>&1 | tee build/python-tests.log
-      - name: Probar Java y compilar APK ARM64 y pruebas de interfaz
-        run: gradle --no-daemon :app:verifyCommercialBrand :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
-      - name: Verificar firma, contenido y ABI de la APK
-        run: bash scripts/verify_delivery.sh
-      - name: Generar el ZIP de entrega
-        env:
-          AURORA_BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          python3 -m pip install --disable-pip-version-check 'reportlab>=4,<5'
-          python3 scripts/build_delivery.py --branch "$AURORA_BRANCH"
-      - uses: actions/upload-artifact@v4
+          name: BIM-BAM-4.61-ARM64
+          run-id: 48118895817
+          github-token: ${{ github.token }}
+          path: v461
+      - uses: actions/download-artifact@v4
         with:
           name: BIM-BAM-4.62-ARM64
-          path: dist/BIM_BAM_4_62_ARM64.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
+          run-id: 48160014699
+          github-token: ${{ github.token }}
+          path: v462
+      - id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          for version in v460 v461 v462; do
+            bundles=("$version"/*.zip)
+            members=$(unzip -Z1 "${bundles[0]}")
+            member=$(grep -E '^[A-Za-z0-9_.-]+\.apk$' <<< "$members")
+            unzip -p "${bundles[0]}" "$member" > "$RUNNER_TEMP/$version.apk"
+            output=$("$signer" verify --print-certs "$RUNNER_TEMP/$version.apk")
+            sha=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$output")
+            [[ $sha =~ ^[0-9a-f]{64}$ ]]
+            printf '%s=%s\n' "$version" "$sha" >> "$GITHUB_OUTPUT"
+          done
+  result:
+    needs: certificates
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - version: '4.60'
+            sha: ${{ needs.certificates.outputs.v460 }}
+          - version: '4.61'
+            sha: ${{ needs.certificates.outputs.v461 }}
+          - version: '4.62'
+            sha: ${{ needs.certificates.outputs.v462 }}
+    name: BIM BAM ${{ matrix.version }} SHA256 ${{ matrix.sha }}
+    steps:
+      - run: ':'
