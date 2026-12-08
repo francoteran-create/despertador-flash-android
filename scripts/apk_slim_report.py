@@ -39,27 +39,27 @@ def inventory(path):
 
 
 def comparison(apk):
-    baseline = json.loads((ROOT / "docs/apk-baseline-4.59.json").read_text())
+    baseline = json.loads((ROOT / "docs/apk-baseline-4.60.json").read_text())
     current = inventory(apk)
     before, after = baseline["apk_bytes"], current["apk_bytes"]
     lines = [
-        "# BIM BAM 4.60 · Comparativa de APK ARM64",
+        "# BIM BAM 4.61 · Comparativa de APK ARM64",
         "",
-        f"APK local 4.59 de referencia: {before:,} bytes. APK 4.60: {after:,} bytes.",
+        f"APK local 4.60 de referencia: {before:,} bytes. APK 4.61: {after:,} bytes.",
         f"Diferencia: {after - before:+,} bytes ({(after / before - 1) * 100:+.2f} %).",
         "",
-        f"SHA-256 4.59: `{baseline['sha256']}`",
-        f"SHA-256 4.60: `{current['sha256']}`",
+        f"SHA-256 4.60: `{baseline['sha256']}`",
+        f"SHA-256 4.61: `{current['sha256']}`",
         "",
         "Cada categoría suma el tamaño comprimido de sus entradas ZIP. El archivo completo incluye alineación, firma y metadatos adicionales.",
         "",
-        "| Categoría | 4.59 (bytes) | 4.60 (bytes) | Diferencia |",
+        "| Categoría | 4.60 (bytes) | 4.61 (bytes) | Diferencia |",
         "| --- | ---: | ---: | ---: |",
     ]
     for key, old in baseline["groups"].items():
         new = current["groups"][key]
         lines.append(f"| {key} | {old:,} | {new:,} | {new - old:+,} |")
-    lines.extend(["", (ROOT / "docs/optimizacion-4.60.md").read_text().strip(), ""])
+    lines.extend(["", (ROOT / "docs/optimizacion-4.61.md").read_text().strip(), ""])
     return "\n".join(lines)
 
 

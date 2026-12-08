@@ -6,7 +6,8 @@ import static org.junit.Assert.*;
 public class SpeechRetryControllerTest {
  @Test public void silenceDoesNotCountAsRepeatedFailure(){
   SpeechRetryController policy=new SpeechRetryController();
-  for(int i=0;i<50;i++)assertEquals(1200L,policy.silenceDelay());
+  assertEquals(70L,policy.phraseDelay());
+  for(int i=0;i<50;i++)assertEquals(220L,policy.silenceDelay());
   assertEquals(0,policy.failures());
  }
  @Test public void temporaryErrorsRecoverIndefinitelyWithBoundedBatterySafeBackoff(){

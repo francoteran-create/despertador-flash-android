@@ -20,6 +20,8 @@ public final class SenseHistory {
  private String kind;
  private SessionJournal journal;
  private boolean diskHealthy=true;
+ private boolean batched;
+ private int written;
  public SenseHistory(Context context){
   folder=new File(context.getFilesDir(),FOLDER);
   historyTitle=context.getString(R.string.brand_history_title, context.getString(R.string.brand_name));
@@ -41,7 +43,9 @@ public final class SenseHistory {
   String priorHeading="AURORA SENSE | ";
   return record.startsWith(priorHeading)?historyTitle+" | "+record.substring(priorHeading.length()):record;
  }
- public synchronized void begin(String type){
+ public synchronized void begin(String type){begin(type,false);}
+ public synchronized void begin(String type,boolean groupedWrites){
+  batched=groupedWrites;written=0;
   started=System.currentTimeMillis();
   kind=type.equals("sonidos")?"sonidos":"conversacion";
   events.clear();journal=null;diskHealthy=true;active=true;
@@ -52,7 +56,10 @@ public final class SenseHistory {
   if(clean.isEmpty())return;
   String dated="["+stamp(System.currentTimeMillis(),"HH:mm:ss")+"] "+clean;
   events.add(dated);
-  if(!diskHealthy)return;
+  if(!batched)checkpoint();
+ }
+ public synchronized void checkpoint(){
+  if(!active||!diskHealthy||written>=events.size())return;
   try{
    if(journal==null){
     String suffix=kind.equals("sonidos")?"SONIDOS":"CONVERSACION";
@@ -62,14 +69,16 @@ public final class SenseHistory {
       "\nResultados estimados por IA. No se guardó audio.";
     journal=new SessionJournal(folder,name,header);
    }
-   journal.append(dated);
+   journal.appendBatch(events.subList(written,events.size()));
+   written=events.size();
   }catch(IOException error){
    diskHealthy=false;
-   android.util.Log.w("Aurora","No se pudo registrar un evento inmediatamente",error);
+   android.util.Log.w("Aurora","No se pudo guardar el bloque del historial",error);
   }
  }
  public synchronized File finish() throws IOException{
   if(!active)return null;
+  checkpoint();
   active=false;
   if(events.isEmpty()){events.clear();return null;}
   if(diskHealthy&&journal!=null){
@@ -85,7 +94,9 @@ public final class SenseHistory {
   if(!folder.exists()&&!folder.mkdirs())throw new IOException("No se pudo crear carpeta de registros");
   String suffix=kind.equals("sonidos")?"SONIDOS":"CONVERSACION";
   File output=journal!=null?journal.file():new File(folder,uniqueName(suffix));
-  try(FileOutputStream stream=new FileOutputStream(output,false)){
+  android.util.AtomicFile recovered=new android.util.AtomicFile(output);
+  FileOutputStream stream=recovered.startWrite();
+  try{
    StringBuilder text=new StringBuilder();
    text.append(historyTitle).append(" | ").append(kind.equals("sonidos")?"Reconocimiento de sonidos":"Transcripción de conversación").append("\n");
    text.append("Fecha: ").append(stamp(started,"dd/MM/yyyy")).append("\n");
@@ -94,8 +105,13 @@ public final class SenseHistory {
    text.append("Resultados estimados por IA. No se guardó audio.\n\n");
    for(int i=0;i<events.size();i++)text.append(i+1).append(". ").append(events.get(i)).append("\n");
    text.append("\nTotal de eventos: ").append(events.size()).append("\nESTADO: SESIÓN FINALIZADA\n");
-   stream.write(text.toString().getBytes(StandardCharsets.UTF_8));stream.getFD().sync();
-  }finally{events.clear();journal=null;}
+   stream.write(text.toString().getBytes(StandardCharsets.UTF_8));
+   recovered.finishWrite(stream);
+   events.clear();journal=null;
+  }catch(IOException failure){
+   recovered.failWrite(stream);
+   throw failure;
+  }
   return output;
  }
  public synchronized boolean hasActive(){return active;}

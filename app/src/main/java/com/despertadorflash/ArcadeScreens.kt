@@ -9,7 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -276,15 +277,15 @@ internal fun SnakeScreen(
             if (wide) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically) {
-                    SnakeBoard(snake, revision, retro, enabled, steer, Modifier.width(232.dp))
-                    SnakeActions(model, enabled, steer)
+                    SnakeBoard(snake, revision, retro, Modifier.width(232.dp))
+                    SnakeActions(model, enabled, accent, steer)
                 }
             } else {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    SnakeBoard(snake, revision, retro, enabled, steer, Modifier.widthIn(max = 320.dp).fillMaxWidth())
+                    SnakeBoard(snake, revision, retro, Modifier.widthIn(max = 320.dp).fillMaxWidth())
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    SnakeActions(model, enabled, steer)
+                    SnakeActions(model, enabled, accent, steer)
                 }
             }
         }
@@ -321,7 +322,7 @@ internal fun SnakeScreen(
 }
 
 @Composable
-private fun SnakeActions(model: NeonGameModel, enabled: Boolean, steer: (SnakeDirection) -> Unit) {
+private fun SnakeActions(model: NeonGameModel, enabled: Boolean, accent: Color, steer: (SnakeDirection) -> Unit) {
     val snake = model.snake
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (snake.finished || model.snakeStarted && !enabled) {
@@ -342,24 +343,80 @@ private fun SnakeActions(model: NeonGameModel, enabled: Boolean, steer: (SnakeDi
                 else -> R.string.games_resume
             }))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf(
-                Triple(SnakeDirection.LEFT, "←", R.string.snake_left),
-                Triple(SnakeDirection.UP, "↑", R.string.snake_up),
-                Triple(SnakeDirection.DOWN, "↓", R.string.snake_down),
-                Triple(SnakeDirection.RIGHT, "→", R.string.snake_right)
-            ).forEach { (direction, arrow, caption) ->
-                val description = stringResource(caption)
-                OutlinedButton(enabled = enabled, onClick = { steer(direction) }, contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.size(49.dp).semantics { contentDescription = description }) { Text(arrow, fontSize = 23.sp) }
-            }
-        }
+        SnakeJoystick(enabled, accent, steer)
     }
 }
 
 @Composable
+private fun SnakeJoystick(enabled: Boolean, accent: Color, steer: (SnakeDirection) -> Unit) {
+    val send by rememberUpdatedState(steer)
+    val description = stringResource(R.string.snake_joystick)
+    val directions = listOf(
+        SnakeDirection.LEFT to stringResource(R.string.snake_left),
+        SnakeDirection.UP to stringResource(R.string.snake_up),
+        SnakeDirection.RIGHT to stringResource(R.string.snake_right),
+        SnakeDirection.DOWN to stringResource(R.string.snake_down)
+    )
+    var knob by remember { mutableStateOf(Offset.Zero) }
+    Canvas(Modifier.size(142.dp).semantics {
+        contentDescription = description
+        if (!enabled) disabled()
+        else customActions = directions.map { (direction, label) ->
+            CustomAccessibilityAction(label) { send(direction); true }
+        }
+    }.pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val center = Offset(size.width * .5f, size.height * .5f)
+            val radius = minOf(size.width, size.height) * .5f
+            if ((down.position - center).getDistance() > radius) return@awaitEachGesture
+            down.consume()
+            var previous: SnakeDirection? = null
+            try {
+                var change = down
+                while (change.pressed) {
+                    val delta = (change.position - center) / radius
+                    val distance = delta.getDistance()
+                    knob = if (distance > 1f) delta / distance else delta
+                    val direction = snakeJoystickDirection(delta.x, delta.y)
+                    if (direction != null && direction != previous) send(direction)
+                    previous = direction
+                    change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed) break
+                    change.consume()
+                }
+            } finally {
+                knob = Offset.Zero
+            }
+        }
+    }) {
+        val color = if (enabled) accent else Color.Gray
+        val radius = size.minDimension / 2
+        drawCircle(Color(0xFF091018), radius - 2.dp.toPx())
+        drawCircle(color.copy(alpha = .78f), radius - 3.dp.toPx(), style = Stroke(2.dp.toPx()))
+        drawCircle(color.copy(alpha = .22f), radius * .57f, style = Stroke(1.dp.toPx()))
+        for ((dx, dy) in listOf(0 to -1, 0 to 1, -1 to 0, 1 to 0)) {
+            val ray = Offset(dx.toFloat(), dy.toFloat())
+            drawLine(color, center + ray * (radius * .74f), center + ray * (radius * .9f), 2.dp.toPx(), StrokeCap.Round)
+        }
+        val tip = center + knob * (radius * .51f)
+        drawCircle(color.copy(alpha = .22f), radius * .35f, tip)
+        drawCircle(color, radius * .32f, tip, style = Stroke(2.dp.toPx()))
+    }
+}
+
+internal fun snakeJoystickDirection(x: Float, y: Float): SnakeDirection? = when {
+    maxOf(abs(x), abs(y)) < .23f -> null
+    abs(x) >= abs(y) && x >= 0 -> SnakeDirection.RIGHT
+    abs(x) >= abs(y) -> SnakeDirection.LEFT
+    y >= 0 -> SnakeDirection.DOWN
+    else -> SnakeDirection.UP
+}
+
+@Composable
 private fun SnakeBoard(
-    snake: SnakeGame, revision: Int, retro: Boolean, enabled: Boolean, steer: (SnakeDirection) -> Unit, modifier: Modifier
+    snake: SnakeGame, revision: Int, retro: Boolean, modifier: Modifier
 ) {
     val shape = RoundedCornerShape(12.dp)
     val body = remember(snake, revision) { snake.body }
@@ -369,25 +426,8 @@ private fun SnakeBoard(
     val position = food?.let { stringResource(R.string.snake_status, head.y + 1, head.x + 1, it.y + 1, it.x + 1) }
     val palette = if (retro) listOf(Color(0xFF79F775), Color(0xFF3CCF61), Color(0xFF62EA6E))
         else listOf(cyan, yellow, magenta)
-    val currentSteer by rememberUpdatedState(steer)
     Canvas(modifier.aspectRatio(1f).clip(shape).background(Color.Black).border(1.dp, palette[0], shape)
-        .semantics { contentDescription = listOfNotNull(boardLabel, position).joinToString(". ") }
-        .pointerInput(enabled) {
-            if (!enabled) return@pointerInput
-            val threshold = 19.dp.toPx()
-            var delta = Offset.Zero
-            var directed = false
-            detectDragGestures(onDragStart = { delta = Offset.Zero; directed = false }) { change, drag ->
-                change.consume()
-                delta += drag
-                if (!directed && maxOf(abs(delta.x), abs(delta.y)) >= threshold) {
-                    directed = true
-                    currentSteer(if (abs(delta.x) >= abs(delta.y)) {
-                        if (delta.x >= 0f) SnakeDirection.RIGHT else SnakeDirection.LEFT
-                    } else if (delta.y >= 0f) SnakeDirection.DOWN else SnakeDirection.UP)
-                }
-            }
-        }) {
+        .semantics { contentDescription = listOfNotNull(boardLabel, position).joinToString(". ") }) {
         val edge = size.width / snake.side
         for (index in 1 until snake.side) {
             val point = edge * index

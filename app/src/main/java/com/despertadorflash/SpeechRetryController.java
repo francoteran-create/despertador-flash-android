@@ -11,7 +11,8 @@ public final class SpeechRetryController {
  private int failures=0;
  public void reset(){failures=0;}
  public int failures(){return failures;}
- public long silenceDelay(){return 1200L;}
+ public long phraseDelay(){return 70L;}
+ public long silenceDelay(){return 220L;}
  /** Keep recovering after the initial failures instead of silently ending
   * a user's conversation. Delays cap at 30 s to avoid tight Android loops.
   * Fatal permission/language errors are handled separately by the caller.

@@ -10,7 +10,7 @@ package com.despertadorflash;
 public final class SpeechStallWatchdog {
  public static final long WAITING_FOR_SPEECH_MS=45000L;
  public static final long SPEAKING_MS=90000L;
- public static final long WAITING_FOR_RESULT_MS=18000L;
+ public static final long WAITING_FOR_RESULT_MS=7000L;
 
  private enum Phase { STOPPED, WAITING_FOR_SPEECH, SPEAKING, WAITING_FOR_RESULT }
  private Phase phase=Phase.STOPPED;
@@ -31,7 +31,7 @@ public final class SpeechStallWatchdog {
   lastProgressMs=nowMs;
  }
  public void partialResult(long nowMs){
-  if(phase==Phase.STOPPED)return;
+  if(phase==Phase.STOPPED||phase==Phase.WAITING_FOR_RESULT)return;
   phase=Phase.SPEAKING;
   lastProgressMs=nowMs;
  }

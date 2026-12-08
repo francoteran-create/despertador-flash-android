@@ -88,7 +88,7 @@ internal class HomeGestureControl(
         permissionReady = false
         actionPending = false
         val wasActive = camera != null || loading != null
-        close { released -> if (released) GestureTorch.restore(activity) }
+        close()
         if (message != null || wasActive) tell(message ?: "Cámara apagada.")
     }
 
@@ -174,7 +174,6 @@ internal class HomeGestureControl(
         close { released ->
             if (generation != ticket || !canRun()) {
                 actionPending = false
-                if (released) GestureTorch.restore(activity)
                 return@close
             }
             actionPending = false
@@ -184,7 +183,6 @@ internal class HomeGestureControl(
                 tell("$name · Android todavía estaba cerrando la cámara. Volvé a intentar.")
                 return@close
             }
-            if (!binding.action.usesTorch) GestureTorch.restore(activity)
             val outcome = actions.execute(binding) {
                 val intent = Intent(activity, GestureControlActivity::class.java)
                     .putExtra(GestureControlActivity.EXTRA_FAVORITES, true)
@@ -195,7 +193,7 @@ internal class HomeGestureControl(
         }
     }
 
-    private fun close(released: (Boolean) -> Unit) {
+    private fun close(released: ((Boolean) -> Unit)? = null) {
         loading?.cancel()
         loading = null
         watch?.cancel()
@@ -214,7 +212,7 @@ internal class HomeGestureControl(
                 closingCamera = false
                 if (ownsSecureFlag) activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 ownsSecureFlag = false
-                released(closed)
+                released?.invoke(closed)
             }
         }
     }
