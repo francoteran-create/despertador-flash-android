@@ -28,7 +28,7 @@ El primer parcial de Kroko se observó después de alimentar bloques de audio al
 
 ## Tamaño y primer parcial
 
-Kroko tiene 155.832.407 bytes de pesos y usó 306.320 KiB de RSS pico en este ensayo. Whisper Tiny INT8 tiene 102.793.173 bytes y usó 427.928 KiB. El primer parcial de Kroko llegó tras 1.500 ms de señal alimentada en los 25 casos. El tiempo de alimentación en bloques incluye el contexto que necesita el modelo. [Resultados por clip](mediciones/bim-bam-4.61-voz.json)
+Kroko tiene 155.832.407 bytes de pesos y usó 306.320 KiB de RSS pico en este ensayo. Whisper Tiny INT8 tiene 102.793.173 bytes y usó 427.928 KiB. El primer parcial de Kroko llegó tras 1.500 ms de señal alimentada en 24 de los 25 casos. Un caso requirió 2.800 ms. El tiempo de alimentación en bloques incluye el contexto que necesita el modelo. [Resultados por clip](mediciones/bim-bam-4.61-voz.json)
 
 La inspección del archivo Kroko encontró 344 operadores MatMulInteger en el codificador. La cuantización dinámica adicional de matrices con ONNX Runtime 1.23.2 conservó las cuentas de aciertos y errores y aumentó los pesos a 155.940.227 bytes. Los candidatos siguen fuera de la aplicación. La comparación contra SpeechRecognizer y la licencia de distribución de la variante Kroko requieren validación adicional. [Script de cuantización](../scripts/benchmarks/quantize_kroko.py)
 
@@ -36,7 +36,7 @@ La inspección del archivo Kroko encontró 344 operadores MatMulInteger en el co
 
 El motor Android sigue activo en la APK. El entorno de pruebas carece de un Galaxy S9+ conectado y no estuvo disponible el proveedor de voz de Android 10. Quedan pendientes la comparación de precisión y latencia con ese proveedor, la batería y la memoria PSS en el teléfono. La matriz física debe alternar interlocutores y probar voz suave, auriculares y micrófono integrado, a 0,5, 1 y 3 m con ruido ambiental controlado. [Diagnóstico y alcance de 4.61](master-experiencia-4.61.md)
 
-La rama de evidencia conserva el APK y el MASTER previos. Los audios de investigación y los pesos quedan fuera de Git y de la distribución. El APK público de 4.61 excluye el MP3 privado de apertura.
+Esta ampliación enlaza el APK y el MASTER de la entrega verificada. Los audios de investigación y los pesos quedan fuera de Git y de la distribución. El APK público de 4.61 excluye el MP3 privado de apertura.
 
 ## Reproducción
 
