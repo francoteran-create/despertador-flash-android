@@ -33,7 +33,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: sdkmanager 'build-tools;35.0.0'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager 'build-tools;35.0.0'
       - id: verify
         shell: bash
         run: |
