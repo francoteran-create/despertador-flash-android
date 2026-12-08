@@ -1313,6 +1313,7 @@ public final class SenseActivity extends ComponentActivity {
    intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,3000L);
    intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,1800L);
    intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
+   OpeningAudio.stop();
    beginSpeechWatchdog(current);
    current.startListening(intent);
   }catch(SecurityException permissionError){
@@ -1422,6 +1423,7 @@ public final class SenseActivity extends ComponentActivity {
   startSounds(); // The same executor releases the old recorder and route before opening another.
  }
  private void startSounds(){
+  OpeningAudio.stop();
   soundFeedback=new SoundEventFeedback(this);
   soundFeedback.vibrationObserver(captureStats::vibrationRequested);
   soundRunning=true;

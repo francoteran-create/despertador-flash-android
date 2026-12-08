@@ -56,6 +56,7 @@ class AuroraEntryActivity : ComponentActivity() {
         gender = identity.gender
         celebrationUntil = savedInstanceState?.getLong("birthday_until") ?: 0L
         greeting = savedInstanceState?.getBoolean("greeting") ?: false
+        if (!greeting) OpeningAudio.prepare(this)
         setContent {
             val avatar by produceState<Bitmap?>(null) {
                 if (displayName.isNotBlank()) value = withContext(Dispatchers.IO) { NeonIdentity.menuPortrait(this@AuroraEntryActivity, 900) }
@@ -77,7 +78,7 @@ class AuroraEntryActivity : ComponentActivity() {
                             val logoWidth = minOf(460.dp, maxWidth * .9f, maxHeight * .82f)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 NeonLogo(stringResource(R.string.brand_logo_asset), Modifier.width(logoWidth),
-                                    announceSlogan = !translated)
+                                    announceSlogan = !translated, onShown = OpeningAudio::onLogoVisible)
                                 if (translated) {
                                     Text(stringResource(R.string.brand_slogan), Modifier.padding(top = 10.dp),
                                         color = yellow, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)

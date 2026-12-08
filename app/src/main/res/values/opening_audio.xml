@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opening_audio_setting">Audio de apertura</string>
+    <string name="opening_audio_setting_detail">Reproduce el audio del logo. Podés apagarlo en cualquier momento.</string>
+</resources>

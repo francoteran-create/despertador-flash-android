@@ -152,6 +152,7 @@ public final class AuroraVoiceActivity extends Activity implements TextToSpeech.
  }
  private void playAudio(){
   if(audio==null||!audio.isFile())return;
+  OpeningAudio.stop();
   try{
    stopPlayer();
    player=new MediaPlayer();

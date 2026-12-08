@@ -112,6 +112,7 @@ public final class AuroraCounterActivity extends Activity implements TextToSpeec
    String message=typed.getText().toString().trim();
    if(message.isEmpty()){status.setText("Primero escribí un mensaje.");return;}
    if(!voiceReady){status.setText("La voz Android no está disponible.");return;}
+   OpeningAudio.stop();
    voice.speak(message,TextToSpeech.QUEUE_FLUSH,null,"aurora_counter_speak");
    facingMessage.setText(message);
    status.setText("Leyendo tu mensaje en voz alta.");
@@ -169,6 +170,7 @@ public final class AuroraCounterActivity extends Activity implements TextToSpeec
    intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
    listening=true;listen.setText("DETENER ESCUCHA");
    status.setText("Iniciando micrófono…");
+   OpeningAudio.stop();
    recognizer.startListening(intent);
    main.postDelayed(timeout,30000L);
   }catch(Exception error){stopListening();status.setText("No se pudo iniciar el micrófono: "+error.getClass().getSimpleName());}

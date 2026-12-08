@@ -174,6 +174,7 @@ internal class SoundLabActivity : ComponentActivity() {
             status = "La escucha continua está activa. Detenela antes de usar el micrófono del laboratorio."
             return
         }
+        OpeningAudio.stop()
         val plan = capturePlan
         val metrics = LabCaptureMetrics(plan)
         currentMetrics = metrics.takeIf { page == 0 }

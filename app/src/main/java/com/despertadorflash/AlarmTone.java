@@ -38,6 +38,7 @@ public final class AlarmTone {
  }
  public boolean play(int selected,int volume,boolean loop){
   stop(); if(volume<=0)return false;
+  OpeningAudio.stop();
   try{
    short[] pcm=samples(selected);
    track=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())

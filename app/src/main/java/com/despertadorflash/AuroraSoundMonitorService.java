@@ -76,6 +76,7 @@ public final class AuroraSoundMonitorService extends Service {
    getSharedPreferences("aurora",0).edit().putString(KEY_ERROR,"Android no permitió activar el micrófono en segundo plano").apply();
    Log.e("AURORA","No se pudo iniciar servicio de micrófono",ex);stopSelf();return START_NOT_STICKY;
   }
+  OpeningAudio.stop();
   soundFeedback=new SoundEventFeedback(this);
   gameOwnsCapture=forGame;
   setGamePresentation(forGame);

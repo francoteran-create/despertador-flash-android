@@ -28,6 +28,7 @@ public class TimerReceiver extends BroadcastReceiver {
    }catch(SecurityException error){android.util.Log.w("Aurora","No se pudo rearmar el temporizador",error);}
    return;
   }
+  OpeningAudio.stop();
   prefs.edit().remove("timer_end").remove("timer_end_elapsed").remove("timer_boot_count").apply();
   Intent open=new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("timer_finished",true);
   PendingIntent pending=PendingIntent.getActivity(context,3100,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);

@@ -394,6 +394,7 @@ class SignTranslatorActivity : ComponentActivity() {
     }
 
     private fun speak(text: String) {
+        OpeningAudio.stop()
         if (voiceReady) {
             if (tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aurora-señas") == TextToSpeech.ERROR)
                 toast(R.string.sign_local_voice_unavailable)

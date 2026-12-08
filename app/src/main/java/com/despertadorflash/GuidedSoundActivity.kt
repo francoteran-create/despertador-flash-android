@@ -138,6 +138,7 @@ class GuidedSoundActivity : ComponentActivity() {
             detail = "Retomá o descartá un borrador antes de empezar otro."
             return
         }
+        OpeningAudio.stop()
         val preset = exercise
         val tactile = pulse
         going = true

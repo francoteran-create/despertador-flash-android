@@ -114,6 +114,7 @@ public final class AuroraMusicActivity extends Activity {
   if(!startPending||isFinishing()||isDestroyed()||running)return;
   startPending=false;start.setText("▶ INICIAR MÚSICA HÁPTICA");
   if(AlarmEffectsService.activeId>=0){status.setText("Hay una alarma activa.");return;}
+  OpeningAudio.stop();
   AudioRecord made=null;
   try{
    int minimum=AudioRecord.getMinBufferSize(SAMPLE_RATE,AudioFormat.CHANNEL_IN_MONO,
