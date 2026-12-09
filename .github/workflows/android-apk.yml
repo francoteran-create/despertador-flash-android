@@ -80,13 +80,33 @@ jobs:
           set -euo pipefail
           unzip -p delivery/BIM_BAM_4_61_ARM64.zip BIM_BAM_4_61_ARM64.apk > "$RUNNER_TEMP/original.apk"
           if [[ -e /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           image="system-images;android-${ANDROID_API};google_apis;x86_64"
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager emulator "$image"
           printf 'no\n' | avdmanager create avd --force --name bim-bam-audit --package "$image"
-          "$ANDROID_HOME/emulator/emulator" -avd bim-bam-audit -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 360 adb wait-for-device
-          timeout 300 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 3; done'
+          emulator="$ANDROID_HOME/emulator/emulator"
+          "$emulator" -version
+          acceleration=()
+          if ! "$emulator" -accel-check; then acceleration=(-accel off); fi
+          adb start-server
+          emulator_log="$RUNNER_TEMP/emulator.log"
+          trap 'tail -100 "$emulator_log" || true' ERR
+          "$emulator" -avd bim-bam-audit -no-window -noaudio -no-boot-anim -no-snapshot \
+            -gpu swiftshader "${acceleration[@]}" > "$emulator_log" 2>&1 &
+          emulator_pid=$!
+          ready=false
+          for attempt in {1..80}; do
+            kill -0 "$emulator_pid"
+            if [[ $(timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true) == 1 ]]; then
+              ready=true
+              break
+            fi
+            sleep 3
+          done
+          [[ $ready == true ]]
+          adb shell getprop ro.product.cpu.abilist
           adb shell input keyevent 82
       - name: Instalar APK oficial ARM64 sin modificar
         run: adb install "$RUNNER_TEMP/original.apk"
