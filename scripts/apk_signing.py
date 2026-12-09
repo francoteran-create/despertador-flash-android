@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from zipfile import ZIP_DEFLATED, ZipFile
 
 SIGNER_PIN = Path(__file__).resolve().parents[1] / "config/bim-bam-signer.sha256"
 
@@ -47,14 +48,51 @@ def package_metadata(apk):
     return package[1], int(package[2]), int(sdk[1])
 
 
-def verify_update(apk, previous):
+def verify_native_packaging(archive, manifest):
+    native_libraries = [
+        entry for entry in archive.infolist()
+        if re.fullmatch(r"lib/[^/]+/[^/]+[.]so", entry.filename)
+    ]
+    abis = {entry.filename.split("/")[1] for entry in native_libraries}
+    if abis != {"arm64-v8a"}:
+        raise ValueError("La APK privada debe contener únicamente bibliotecas ARM64.")
+    extraction_enabled = re.search(
+        r"^\s*A: android:extractNativeLibs\([^)]*\)=\(type 0x12\)0xffffffff$",
+        manifest, re.MULTILINE
+    )
+    if not extraction_enabled or any(entry.compress_type != ZIP_DEFLATED for entry in native_libraries):
+        raise ValueError("La APK privada requiere bibliotecas comprimidas y extracción al instalar.")
+
+
+def verify_clean_install_package(apk):
     signer = verify_expected_signer(apk)
+    package, version, min_sdk = package_metadata(apk)
+    if package != "com.despertadorflash.beta427" or min_sdk > 29:
+        raise ValueError("El paquete o el SDK mínimo impide la entrega para Android 10.")
+    manifest = subprocess.check_output(
+        [tool("aapt"), "dump", "xmltree", apk, "AndroidManifest.xml"], text=True
+    )
+    split_or_test_only = (
+        r"^\s*(?:E: uses-split\b|A: (?:split=|"
+        r"android:(?:isSplitRequired|testOnly)\([^)]*\)=\(type 0x12\)0xffffffff))"
+    )
+    if re.search(split_or_test_only, manifest, re.MULTILINE):
+        raise ValueError("La entrega limpia requiere una APK completa sin restricciones de prueba.")
+    with ZipFile(apk) as archive:
+        verify_native_packaging(archive, manifest)
+        bad_entry = archive.testzip()
+    if bad_entry is not None:
+        raise ValueError(f"La APK contiene una entrada ZIP dañada: {bad_entry}.")
+    subprocess.run([tool("zipalign"), "-c", "-P", "4", "4", apk], check=True)
+    return signer, package, version
+
+
+def verify_update(apk, previous):
+    signer, package, version = verify_clean_install_package(apk)
     if certificate(previous) != signer:
         raise ValueError("El certificado de la APK anterior difiere del de la actualización.")
-    package, version, min_sdk = package_metadata(apk)
     old_package, old_version, _ = package_metadata(previous)
-    if ("com.despertadorflash.beta427" != package or old_package != package
-            or version < old_version or min_sdk > 29):
+    if old_package != package or version <= old_version:
         raise ValueError("El paquete, código de versión o SDK mínimo impiden la actualización en Android 10.")
     return signer, package, old_version, version
 

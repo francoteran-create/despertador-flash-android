@@ -17,7 +17,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from xml.sax.saxutils import escape
 
 from apk_slim_report import comparison
-from apk_signing import verify_expected_signer, verify_update
+from apk_signing import verify_clean_install_package, verify_expected_signer, verify_update
 from pack_shared_hand_model import shared_weights
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -575,10 +575,13 @@ def test_evidence() -> str:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--branch", default=None)
-    parser.add_argument("--private-from", type=Path, metavar="APK_ANTERIOR",
+    private_variant = parser.add_mutually_exclusive_group()
+    private_variant.add_argument("--private-clean", action="store_true",
+                                 help="Entrega privada para instalación desde un único APK.")
+    private_variant.add_argument("--private-from", type=Path, metavar="APK_ANTERIOR",
                         help="Entrega privada, verificada contra la APK de referencia para la actualización.")
     args = parser.parse_args()
-    private = args.private_from is not None
+    private = args.private_clean or args.private_from is not None
     if private and os.environ.get("GITHUB_ACTIONS") == "true":
         parser.error("La entrega con audio se genera en un entorno privado.")
     commit = git("rev-parse", "HEAD")
@@ -588,10 +591,15 @@ def main():
     if not version or version[1] != "4.62-bim-bam-beta":
         raise RuntimeError("Versión de entrega inesperada")
     built = list((ROOT / "app/build/outputs/apk/debug").glob("*.apk"))
-    if len(built) != 1 or "arm64-v8a" not in built[0].name or built[0].stat().st_size < 10_000_000:
+    if len(built) != 1 or built[0].stat().st_size < 10_000_000:
         raise RuntimeError("Se necesita una APK ARM64 completa")
-    update = verify_update(built[0], args.private_from) if private else None
-    signer = update[0] if update else verify_expected_signer(built[0])
+    update = verify_update(built[0], args.private_from) if args.private_from else None
+    if update:
+        signer, package, old_version, new_version = update
+    elif private:
+        signer, package, new_version = verify_clean_install_package(built[0])
+    else:
+        signer = verify_expected_signer(built[0])
     with ZipFile(built[0]) as apk:
         abis = {name.split("/")[1] for name in apk.namelist() if re.fullmatch(r"lib/[^/]+/[^/]+\.so", name)}
         if abis != {"arm64-v8a"}:
@@ -695,16 +703,19 @@ def main():
             if len(content) != info["bytes"] or hashlib.sha256(content).hexdigest() != info["sha256"]:
                 raise RuntimeError("Derivado inesperado en el APK: " + asset)
     evidence = test_evidence()
+    if args.private_clean:
+        evidence += (
+            " APK completa ARM64 para instalación individual, con integridad ZIP, alineación de 4 KiB "
+            "y firma verificadas para API 29. La instalación limpia y la apertura en un Galaxy S9+ "
+            "con Android 10 quedan pendientes."
+        )
     if update:
-        _, package, old_version, new_version = update
         evidence += (f" Se verificó la compatibilidad de firma, paquete {package} y código de versión "
                      f"{old_version} a {new_version} frente al archivo de referencia para Android 10. "
-                     "La 4.61 oficial pasó el respaldo, la verificación de dos copias y la restauración "
-                     "de tres archivos de prueba en un emulador Android 11 con compatibilidad ARM64. "
-                     "La instalación física de 4.62 queda pendiente.")
+                     "La instalación directa y la conservación de datos deben verificarse en el dispositivo.")
 
     OUT.mkdir(exist_ok=True)
-    suffix = "PRIVADA_ARM64" if private else "ARM64"
+    suffix = f"PRIVADA_ARM64_{new_version}" if private else "ARM64"
     target = OUT / f"BIM_BAM_4_62_{suffix}.zip"
     apk_name = f"BIM_BAM_4_62_{suffix}.apk"
     with TemporaryDirectory(dir=OUT) as directory:
@@ -742,6 +753,11 @@ def main():
         with ZipFile(staged_zip) as bundle:
             if bundle.namelist() != [name for _, name in files] or bundle.testzip() is not None:
                 raise RuntimeError("El ZIP de entrega no superó la verificación")
+
+        if private:
+            staged_apk = staging / apk_name
+            staged_apk.write_bytes(built[0].read_bytes())
+            staged_apk.replace(OUT / apk_name)
         staged_zip.replace(target)
     print("Entrega verificada:", target)
     print("Commit:", commit)

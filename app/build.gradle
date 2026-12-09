@@ -40,6 +40,7 @@ android {
    throw new GradleException("Falta private/opening.mp3 en el directorio privado indicado.")
   }
   sourceSets.debug.assets.srcDir(directory)
+  packaging { jniLibs { useLegacyPackaging = true } }
  }
  // The offline language packages can be omitted without changing the core application.
  if (providers.gradleProperty("signLanguageAssets").orElse("true").get().toBoolean()) {
@@ -54,8 +55,11 @@ android {
   applicationId 'com.despertadorflash'
   minSdk 24
   targetSdk 35
-  versionCode 104
+  versionCode privateAudioDir == null ? 104 : 106
   versionName '4.62-bim-bam-beta'
+  if (privateAudioDir != null) {
+   ndk { abiFilters 'arm64-v8a' }
+  }
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   manifestPlaceholders = [brandLauncherIcon: brand.getProperty("launcherIcon")]
   resValue 'string', 'brand_name', brandName
@@ -96,7 +100,7 @@ android {
  // Other architectures remain outside the agreed user delivery.
  splits {
   abi {
-   enable true
+   enable privateAudioDir == null
    reset()
    include 'arm64-v8a'
    universalApk false
