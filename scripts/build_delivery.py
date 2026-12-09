@@ -594,7 +594,9 @@ def main():
     if len(built) != 1 or built[0].stat().st_size < 10_000_000:
         raise RuntimeError("Se necesita una APK ARM64 completa")
     update = verify_update(built[0], args.private_from) if args.private_from else None
-    if private:
+    if update:
+        signer, package, old_version, new_version = update
+    elif private:
         signer, package, new_version = verify_clean_install_package(built[0])
     else:
         signer = verify_expected_signer(built[0])
@@ -708,18 +710,12 @@ def main():
             "con Android 10 quedan pendientes."
         )
     if update:
-        _, package, old_version, new_version = update
         evidence += (f" Se verificó la compatibilidad de firma, paquete {package} y código de versión "
                      f"{old_version} a {new_version} frente al archivo de referencia para Android 10. "
-                     "La 4.61 oficial pasó el respaldo, la verificación de dos copias y la restauración "
-                     "de tres archivos de prueba en un emulador Android 11 con compatibilidad ARM64. "
-                     "La instalación física de 4.62 queda pendiente.")
+                     "La instalación directa y la conservación de datos deben verificarse en el dispositivo.")
 
     OUT.mkdir(exist_ok=True)
-    if args.private_clean:
-        suffix = f"PRIVADA_ARM64_{new_version}"
-    else:
-        suffix = "PRIVADA_ARM64" if private else "ARM64"
+    suffix = f"PRIVADA_ARM64_{new_version}" if private else "ARM64"
     target = OUT / f"BIM_BAM_4_62_{suffix}.zip"
     apk_name = f"BIM_BAM_4_62_{suffix}.apk"
     with TemporaryDirectory(dir=OUT) as directory:
@@ -757,6 +753,11 @@ def main():
         with ZipFile(staged_zip) as bundle:
             if bundle.namelist() != [name for _, name in files] or bundle.testzip() is not None:
                 raise RuntimeError("El ZIP de entrega no superó la verificación")
+
+        if private:
+            staged_apk = staging / apk_name
+            staged_apk.write_bytes(built[0].read_bytes())
+            staged_apk.replace(OUT / apk_name)
         staged_zip.replace(target)
     print("Entrega verificada:", target)
     print("Commit:", commit)

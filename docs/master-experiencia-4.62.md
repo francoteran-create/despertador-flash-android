@@ -10,4 +10,4 @@ Viborita conserva el joystick y los tres ritmos iniciales. Con cada diez puntos 
 
 Mis alarmas abre directo al encabezado y adelanta la lista de alarmas al reducir 12 dp del margen superior. La vista interna de la base ya carecía de un recurso de logo propio. El arte del menú principal se conserva.
 
-Pendiente en Galaxy S9+ con Android 10. Comprobar la continuidad de la pista privada del logo a los juegos, su detención en Alarmas y al usar el micrófono, la preferencia de Ajustes, las cuatro zonas táctiles, el nivel 2 al décimo punto y el reinicio de nivel. Revisar legibilidad, TalkBack y actualización sobre una instalación con la misma firma.
+Instalación limpia de la 106 confirmada por el propietario en Galaxy S9+ con Android 10. La actualización directa 106 a 107 y las siguientes comprobaciones funcionales quedan pendientes. Comprobar la continuidad de la pista privada del logo a los juegos, su detención en Alarmas y al usar el micrófono, la preferencia de Ajustes, las cuatro zonas táctiles, el nivel 2 al décimo punto y el reinicio de nivel. Revisar legibilidad, TalkBack y actualización sobre una instalación con la misma firma.
