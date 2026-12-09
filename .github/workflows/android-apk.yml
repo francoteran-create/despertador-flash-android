@@ -1,34 +1,22 @@
-name: Auditar firmas anteriores de BIM BAM
+name: Verificar APK oficial BIM BAM 4.61
 on: workflow_dispatch
 permissions:
   actions: read
   contents: read
 jobs:
-  certificates:
+  inspect:
     runs-on: ubuntu-latest
     outputs:
-      v460: ${{ steps.verify.outputs.v460 }}
-      v461: ${{ steps.verify.outputs.v461 }}
-      v462: ${{ steps.verify.outputs.v462 }}
+      apk: ${{ steps.metadata.outputs.apk }}
+      certificate: ${{ steps.metadata.outputs.certificate }}
+      android: ${{ steps.metadata.outputs.android }}
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: BIM-BAM-4.60-ARM64
-          run-id: 48077665126
-          github-token: ${{ github.token }}
-          path: v460
       - uses: actions/download-artifact@v4
         with:
           name: BIM-BAM-4.61-ARM64
           run-id: 48118895817
           github-token: ${{ github.token }}
-          path: v461
-      - uses: actions/download-artifact@v4
-        with:
-          name: BIM-BAM-4.62-ARM64
-          run-id: 48160014699
-          github-token: ${{ github.token }}
-          path: v462
+          path: delivery
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -39,42 +27,80 @@ jobs:
       - run: |
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager 'build-tools;35.0.0'
-      - id: verify
-        shell: bash
+      - id: metadata
+        name: Verificar paquete, ARM64, código 102 y depuración
         run: |
           set -euo pipefail
-          trap 'echo "::error::Falló la auditoría de ${version:-SDK} en la línea $LINENO (código $?)"' ERR
-          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          for version in v460 v461 v462; do
-            python3 - "$version" "$RUNNER_TEMP/$version.apk" <<'PY'
-          from pathlib import Path
-          from shutil import copyfileobj
-          from sys import argv
-          from zipfile import ZipFile
-
-          bundle, = Path(argv[1]).rglob("*.zip")
-          with ZipFile(bundle) as archive:
-              apk, = (name for name in archive.namelist() if name.endswith(".apk"))
-              with archive.open(apk) as member, open(argv[2], "wb") as local:
-                  copyfileobj(member, local)
-          PY
-            output=$("$signer" verify --min-sdk-version 29 --max-sdk-version 29 --print-certs "$RUNNER_TEMP/$version.apk")
-            sha=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$output")
-            [[ $sha =~ ^[0-9a-f]{64}$ ]]
-            printf '%s=%s\n' "$version" "$sha" >> "$GITHUB_OUTPUT"
-          done
-  result:
-    needs: certificates
+          unzip -p delivery/BIM_BAM_4_61_ARM64.zip BIM_BAM_4_61_ARM64.apk > "$RUNNER_TEMP/original.apk"
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          output=$("$sdk/aapt" dump badging "$RUNNER_TEMP/original.apk")
+          grep -F "package: name='com.despertadorflash.beta427' versionCode='102' versionName='4.61-bim-bam-beta'" <<< "$output"
+          grep -Fx "native-code: 'arm64-v8a'" <<< "$output"
+          grep -Fx "application-debuggable" <<< "$output"
+          signature=$("$sdk/apksigner" verify --min-sdk-version 29 --max-sdk-version 29 --print-certs "$RUNNER_TEMP/original.apk")
+          certificate=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$signature")
+          [[ $certificate == ff3652c063823f62f3bdeeec2f0226ae8c2ad9e114e9d763114abfffc2bb11e8 ]]
+          echo "certificate=$certificate" >> "$GITHUB_OUTPUT"
+          echo "apk=$(sha256sum "$RUNNER_TEMP/original.apk" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "android=paquete beta427 · v102 · ARM64 · debuggable" >> "$GITHUB_OUTPUT"
+  fingerprint:
+    needs: inspect
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - version: '4.60'
-            sha: ${{ needs.certificates.outputs.v460 }}
-          - version: '4.61'
-            sha: ${{ needs.certificates.outputs.v461 }}
-          - version: '4.62'
-            sha: ${{ needs.certificates.outputs.v462 }}
-    name: BIM BAM ${{ matrix.version }} SHA256 ${{ matrix.sha }}
+    name: 4.61 ${{ needs.inspect.outputs.android }} · APK SHA256 ${{ needs.inspect.outputs.apk }}
     steps:
       - run: ':'
+  android-backup:
+    needs: inspect
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 30]
+    name: Probar la APK 4.61 real y su respaldo en API ${{ matrix.api }}
+    env:
+      ANDROID_API: ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: BIM-BAM-4.61-ARM64
+          run-id: 48118895817
+          github-token: ${{ github.token }}
+          path: delivery
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Arrancar dispositivo de ensayo
+        run: |
+          set -euo pipefail
+          unzip -p delivery/BIM_BAM_4_61_ARM64.zip BIM_BAM_4_61_ARM64.apk > "$RUNNER_TEMP/original.apk"
+          if [[ -e /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
+          image="system-images;android-${ANDROID_API};google_apis;x86_64"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager emulator "$image"
+          printf 'no\n' | avdmanager create avd --force --name bim-bam-audit --package "$image"
+          "$ANDROID_HOME/emulator/emulator" -avd bim-bam-audit -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 360 adb wait-for-device
+          timeout 300 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 3; done'
+          adb shell input keyevent 82
+      - name: Instalar APK oficial ARM64 sin modificar
+        run: adb install "$RUNNER_TEMP/original.apk"
+      - name: Preparar registros y preferencias de ensayo
+        run: |
+          adb shell -T 'run-as com.despertadorflash.beta427 sh -c "mkdir -p shared_prefs files/aurora_sense no_backup; echo dato_de_ensayo > files/aurora_sense/prueba.txt; echo preferencias > shared_prefs/prueba.xml; echo privado > no_backup/prueba"'
+      - name: Verificar dos respaldos de la instalación real
+        run: |
+          python3 scripts/migrate_bim_bam.py backup "$RUNNER_TEMP/backup-a"
+          cp -a "$RUNNER_TEMP/backup-a" "$RUNNER_TEMP/backup-b"
+          python3 scripts/migrate_bim_bam.py verify "$RUNNER_TEMP/backup-a"
+          python3 scripts/migrate_bim_bam.py verify "$RUNNER_TEMP/backup-b"
+      - name: Restaurar y cotejar datos en el emulador descartable
+        run: |
+          adb uninstall com.despertadorflash.beta427
+          adb install "$RUNNER_TEMP/original.apk"
+          python3 scripts/migrate_bim_bam.py restore "$RUNNER_TEMP/backup-a" --apk "$RUNNER_TEMP/original.apk"
