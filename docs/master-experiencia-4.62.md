@@ -1,6 +1,6 @@
 # BIM BAM 4.62 · Apertura, juegos y alarmas
 
-La base verificada es d4419ee de BIM BAM 4.61. La beta ARM64 mantiene el paquete com.despertadorflash.beta427 y usa el código de versión 103.
+La base verificada es d4419ee de BIM BAM 4.61. El instalador con verificación de firma mantiene el paquete com.despertadorflash.beta427 y sube el código de versión de 103 a 104. Los cambios de esta corrección se limitan a la compilación, la firma y la entrega.
 
 La variante privada para Fran usa el MP3 original de 2.897.128 bytes. La reproducción comienza con el logo y continúa por la bienvenida, el menú principal y los juegos. Se detiene al entrar a otras funciones, al iniciar la escucha de un juego, cuando se activa una alarma o al salir de la aplicación. Ajustes conserva la preferencia para próximas aperturas. La compilación de GitHub Actions excluye la pista y verifica su ausencia dentro de la APK.
 

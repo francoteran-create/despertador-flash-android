@@ -3,6 +3,10 @@
 **/build/
 local.properties
 dist/
+*.jks
+*.keystore
+*.p12
+*.pfx
 __pycache__/
 app/src/main/assets/yamnet.tflite
 

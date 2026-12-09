@@ -1,0 +1,9 @@
+## Validación de la migración desde la 4.61 oficial
+
+La referencia oficial es BIM BAM 4.61 del commit `d4419eefb4950c00436593f743d9006b7219e9a3`. La APK tiene SHA-256 `9951d5aead3fc61466f547715ff54e4997ab19d631fae5b04fb1cfbf4a0183e3`, paquete `com.despertadorflash.beta427`, código 102 y ABI ARM64. Su certificado SHA-256 `ff3652c063823f62f3bdeeec2f0226ae8c2ad9e114e9d763114abfffc2bb11e8` difiere del certificado persistente de Cloud. La comprobación de firma descarta una actualización directa desde esa APK.
+
+En el emulador Android 11 (API 30) con compatibilidad ARM64 se instaló la APK 4.61 original de GitHub. Se crearon tres archivos de prueba en los directorios de preferencias, registros y datos privados. Se comprobaron el respaldo y su segunda copia, se reinstaló la 4.61 oficial en ese dispositivo descartable y el script restauró los tres archivos byte por byte. El emulador Android 10 (API 29) arrancó con ABI x86 y rechazó la APK ARM64 por arquitectura. La prueba de restauración desde 4.61 a 4.62 en el Galaxy S9+ sigue pendiente. [Ejecución de los ensayos](https://github.com/francoteran-create/despertador-flash-android/actions/runs/48308588295)
+
+La 4.62 privada y la 4.62 pública compiladas en Cloud comparten los mismos assets. La única diferencia en assets es el MP3 original, exclusivo de la privada. Se firmó una compilación de ensayo con código 105 y se verificó que la APK con código 104 comparte su paquete y certificado en API 29. El proceso de entrega rechazó una firma ajena y la falta del almacén. La copia cifrada de recuperación se probó firmando una APK de ensayo con el mismo certificado.
+
+Las pruebas de instalación limpia, actualización, música, juegos, alarmas, transcripción y reconocimiento de sonidos en el Galaxy S9+ quedan pendientes. El flujo de GitHub Actions tiene el certificado fijado y requiere acceso administrativo para configurar el entorno de distribución.
