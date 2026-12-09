@@ -17,15 +17,17 @@ La ejecución de la 4.61 pública usó el firmado de desarrollo de Gradle en un 
 
 ## GitHub Actions
 
-Guardá la huella del certificado autorizado en la variable `BIM_BAM_SIGNER_SHA256` del entorno `bim-bam-distribution`. Usá los secretos de ese entorno para `BIM_BAM_KEYSTORE_B64`, `BIM_BAM_KEYSTORE_PASSWORD`, `BIM_BAM_KEY_ALIAS` y `BIM_BAM_KEY_PASSWORD`. El primero contiene el almacén recuperado codificado en Base64. Limitá el entorno a ramas autorizadas para distribuir y guardá una copia cifrada del almacén fuera del repositorio.
+La huella pública del certificado autorizado está fijada en `config/bim-bam-signer.sha256`. Usá los secretos del entorno `bim-bam-distribution` para `BIM_BAM_KEYSTORE_B64`, `BIM_BAM_KEYSTORE_PASSWORD`, `BIM_BAM_KEY_ALIAS` y `BIM_BAM_KEY_PASSWORD`. El primero contiene el almacén existente codificado en Base64.
 
 El flujo de entrega se ejecuta por despacho manual. Verifica el certificado del almacén antes de compilar, elimina su copia temporal al terminar y vuelve a verificar el certificado de la APK para Android 10 antes de crear y publicar el ZIP. Si falta la firma aprobada, la entrega falla.
 
-Para activar GitHub Actions, el propietario debe permitir la escritura del entorno de distribución. Una cuenta administrativa puede cargar los valores mediante la entrada estándar de `gh secret set --env bim-bam-distribution` en una sesión de confianza. Tras configurar el entorno, ejecutá el flujo desde una rama autorizada y verificá la huella en el MASTER de la entrega. Los binarios públicos siguen excluyendo el audio de apertura.
+El propietario puede crear el entorno en el repositorio, en **Settings → Environments → New environment**. Nombralo `bim-bam-distribution`. En **Deployment branches and tags**, elegí **Selected branches and tags** y agregá la rama revisada `bim-bam-4.62-firma`. A partir de ahí, para que Cloud pueda cargar los secretos, vinculá un token de GitHub de acceso granular al repositorio con **Environments: Read and write** como secreto de Cloud `BIM_BAM_GITHUB_ADMIN_TOKEN`. Si la misma credencial también debe crear el entorno, GitHub pide **Administration: Read and write** para ese paso. El token se crea en el perfil de GitHub, en **Settings → Developer settings → Personal access tokens → Fine-grained tokens**. Mantené el almacén y las contraseñas fuera del repositorio y del chat.
+
+Una sesión de confianza con ese permiso puede cargar los valores por la entrada estándar de `gh secret set --env bim-bam-distribution`. Tras configurar el entorno, ejecutá el flujo desde una rama autorizada y verificá la huella en el MASTER de la entrega. Los binarios públicos siguen excluyendo el audio de apertura.
 
 ## Variante privada local
 
-Configurá `BIM_BAM_KEYSTORE` con la ruta del almacén existente y `BIM_BAM_KEYSTORE_PASSWORD`, `BIM_BAM_KEY_ALIAS`, `BIM_BAM_KEY_PASSWORD` y `BIM_BAM_SIGNER_SHA256` en la sesión privada. Usá una copia de trabajo separada para la variante con música.
+Configurá `BIM_BAM_KEYSTORE` con la ruta del almacén existente y `BIM_BAM_KEYSTORE_PASSWORD`, `BIM_BAM_KEY_ALIAS` y `BIM_BAM_KEY_PASSWORD` en la sesión privada. Usá una copia de trabajo separada para la variante con música.
 
 ```sh
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \

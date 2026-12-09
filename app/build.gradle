@@ -15,12 +15,11 @@ def deliverySigning = [
  file: System.getenv("BIM_BAM_KEYSTORE"),
  storePassword: System.getenv("BIM_BAM_KEYSTORE_PASSWORD"),
  alias: System.getenv("BIM_BAM_KEY_ALIAS"),
- keyPassword: System.getenv("BIM_BAM_KEY_PASSWORD"),
- certificate: System.getenv("BIM_BAM_SIGNER_SHA256")
+ keyPassword: System.getenv("BIM_BAM_KEY_PASSWORD")
 ]
 def useDeliverySigning = inActions || privateAudioDir != null || deliverySigning.values().any { it }
 if (useDeliverySigning && (!deliverySigning.values().every { it } || !file(deliverySigning.file).isFile())) {
- throw new GradleException("La entrega de BIM BAM requiere el almacén de claves existente y su huella SHA-256 aprobada.")
+ throw new GradleException("La entrega de BIM BAM requiere el almacén de claves aprobado.")
 }
 
 tasks.register("verifyCommercialBrand") {

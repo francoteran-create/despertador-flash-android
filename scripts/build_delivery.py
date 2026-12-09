@@ -716,6 +716,27 @@ def main():
         staged_zip = staging / target.name
         files = [(built[0], apk_name), (pdf, pdf.name), (report, report.name)]
         if private:
+            tests = staging / "BIM_BAM_4_62_INFORME_PRUEBAS.md"
+            with built[0].open("rb") as apk:
+                apk_digest = hashlib.file_digest(apk, "sha256").hexdigest()
+            tests.write_text(
+                "# Informe de pruebas de BIM BAM 4.62 privada\n\n"
+                f"- Commit `{commit}`\n"
+                f"- SHA-256 APK `{apk_digest}`\n"
+                f"- SHA-256 del certificado `{signer}`\n"
+                f"- Paquete `{package}`. Código de versión {new_version}. ABI `arm64-v8a`.\n"
+                "- MP3 de apertura verificado byte por byte dentro de la APK.\n"
+                f"\n{evidence}\n\n"
+                "La comparación de actualización de este ZIP parte de la 4.61 firmada en Cloud. "
+                "La 4.61 pública de GitHub tiene otro certificado y requiere la migración incluida. "
+                "Verificá dos copias del respaldo antes de reemplazar esa instalación. "
+                "[Auditoría de certificados](https://github.com/francoteran-create/despertador-flash-android/actions/runs/48174458763)\n\n"
+                "La validación en un Galaxy S9+ con Android 10 debe comprobar instalación limpia, "
+                "restauración y actualización. Probá la música de apertura y sus interrupciones, "
+                "Bloques de Neón, Viborita, alarmas, transcripción y reconocimiento de sonidos.\n",
+                encoding="utf-8",
+            )
+            files.append((tests, tests.name))
             for name in ("docs/migracion-bim-bam-4.62.md", "scripts/migrate_bim_bam.py"):
                 extra = ROOT / name
                 files.append((extra, extra.name))

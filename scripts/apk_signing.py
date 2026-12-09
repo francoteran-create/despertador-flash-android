@@ -5,6 +5,15 @@ from pathlib import Path
 import re
 import subprocess
 
+SIGNER_PIN = Path(__file__).resolve().parents[1] / "config/bim-bam-signer.sha256"
+
+
+def approved_certificate():
+    expected = SIGNER_PIN.read_text(encoding="ascii").strip()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ValueError("La huella de firma aprobada no es un SHA-256 válido.")
+    return expected
+
 
 def tool(name):
     return Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0" / name
@@ -22,9 +31,7 @@ def certificate(apk):
 
 
 def verify_expected_signer(apk):
-    expected = os.environ.get("BIM_BAM_SIGNER_SHA256", "").lower().replace(":", "")
-    if not re.fullmatch(r"[0-9a-f]{64}", expected):
-        raise ValueError("Configurá BIM_BAM_SIGNER_SHA256 con la huella de la instalación de referencia.")
+    expected = approved_certificate()
     actual = certificate(apk)
     if actual != expected:
         raise ValueError(f"La APK tiene el certificado {actual}. Se esperaba {expected}.")
@@ -63,5 +70,5 @@ if __name__ == "__main__":
             print(f"{package}, versión {old_version} → {version}. Certificado SHA-256 {signer}")
         else:
             print(f"Certificado SHA-256 {verify_expected_signer(args.apk)}")
-    except (ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")

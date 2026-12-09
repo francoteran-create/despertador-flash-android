@@ -9,8 +9,6 @@ jobs:
     environment: bim-bam-distribution
     permissions:
       contents: read
-    env:
-      BIM_BAM_SIGNER_SHA256: ${{ vars.BIM_BAM_SIGNER_SHA256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -54,7 +52,7 @@ jobs:
           : "${BIM_BAM_KEYSTORE_PASSWORD:?Falta la contraseña del almacén}"
           : "${BIM_BAM_KEY_ALIAS:?Falta el alias de la clave}"
           : "${BIM_BAM_KEY_PASSWORD:?Falta la contraseña de la clave}"
-          expected=$(tr -d ':' <<< "${BIM_BAM_SIGNER_SHA256,,}")
+          expected=$(< config/bim-bam-signer.sha256)
           [[ $expected =~ ^[a-f0-9]{64}$ ]] || { echo "Falta la huella aprobada de BIM BAM"; exit 1; }
           umask 077
           export BIM_BAM_KEYSTORE
