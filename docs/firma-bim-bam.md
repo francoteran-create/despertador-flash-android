@@ -13,11 +13,15 @@ La distribución usa el paquete `com.despertadorflash.beta427`. Android 10 compr
 
 Las tres descargas públicas se verificaron con apksigner para API 29. El almacén localizado en Cloud corresponde a la firma local. [Auditoría de los artefactos públicos](https://github.com/francoteran-create/despertador-flash-android/actions/runs/48174458763)
 
+La ejecución de la 4.61 pública usó el firmado de desarrollo de Gradle en un runner alojado por GitHub y solo subió el ZIP. El almacén de ese runner no está en la entrega y no se encontró un respaldo correspondiente a su certificado. La clave conservada en Cloud se importó a un almacén dedicado con una contraseña nueva y el mismo certificado local. Es la firma de destino de la migración.
+
 ## GitHub Actions
 
 Guardá la huella del certificado autorizado en la variable `BIM_BAM_SIGNER_SHA256` del entorno `bim-bam-distribution`. Usá los secretos de ese entorno para `BIM_BAM_KEYSTORE_B64`, `BIM_BAM_KEYSTORE_PASSWORD`, `BIM_BAM_KEY_ALIAS` y `BIM_BAM_KEY_PASSWORD`. El primero contiene el almacén recuperado codificado en Base64. Limitá el entorno a ramas autorizadas para distribuir y guardá una copia cifrada del almacén fuera del repositorio.
 
 El flujo de entrega se ejecuta por despacho manual. Verifica el certificado del almacén antes de compilar, elimina su copia temporal al terminar y vuelve a verificar el certificado de la APK para Android 10 antes de crear y publicar el ZIP. Si falta la firma aprobada, la entrega falla.
+
+Para activar GitHub Actions, el propietario debe permitir la escritura del entorno de distribución. Una cuenta administrativa puede cargar los valores mediante la entrada estándar de `gh secret set --env bim-bam-distribution` en una sesión de confianza. Tras configurar el entorno, ejecutá el flujo desde una rama autorizada y verificá la huella en el MASTER de la entrega. Los binarios públicos siguen excluyendo el audio de apertura.
 
 ## Variante privada local
 

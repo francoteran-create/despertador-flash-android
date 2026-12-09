@@ -714,12 +714,16 @@ def main():
         report = staging / "BIM_BAM_4_62_OPTIMIZACION.md"
         report.write_text(comparison(built[0], private=private), encoding="utf-8")
         staged_zip = staging / target.name
+        files = [(built[0], apk_name), (pdf, pdf.name), (report, report.name)]
+        if private:
+            for name in ("docs/migracion-bim-bam-4.62.md", "scripts/migrate_bim_bam.py"):
+                extra = ROOT / name
+                files.append((extra, extra.name))
         with ZipFile(staged_zip, "w", ZIP_DEFLATED, compresslevel=3) as bundle:
-            bundle.write(built[0], apk_name)
-            bundle.write(pdf, pdf.name)
-            bundle.write(report, report.name)
+            for path, name in files:
+                bundle.write(path, name)
         with ZipFile(staged_zip) as bundle:
-            if bundle.namelist() != [apk_name, pdf.name, report.name] or bundle.testzip() is not None:
+            if bundle.namelist() != [name for _, name in files] or bundle.testzip() is not None:
                 raise RuntimeError("El ZIP de entrega no superó la verificación")
         staged_zip.replace(target)
     print("Entrega verificada:", target)
