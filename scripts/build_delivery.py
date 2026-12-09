@@ -759,9 +759,6 @@ def main():
                 encoding="utf-8",
             )
             files.append((tests, tests.name))
-            for name in ("docs/migracion-bim-bam-4.62.md", "scripts/migrate_bim_bam.py"):
-                extra = ROOT / name
-                files.append((extra, extra.name))
         with ZipFile(staged_zip, "w", ZIP_DEFLATED, compresslevel=3) as bundle:
             for path, name in files:
                 bundle.write(path, name)
