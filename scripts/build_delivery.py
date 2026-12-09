@@ -699,7 +699,9 @@ def main():
         _, package, old_version, new_version = update
         evidence += (f" Se verificó la compatibilidad de firma, paquete {package} y código de versión "
                      f"{old_version} a {new_version} frente al archivo de referencia para Android 10. "
-                     "La instalación física queda pendiente.")
+                     "La 4.61 oficial pasó el respaldo, la verificación de dos copias y la restauración "
+                     "de tres archivos de prueba en un emulador Android 11 con compatibilidad ARM64. "
+                     "La instalación física de 4.62 queda pendiente.")
 
     OUT.mkdir(exist_ok=True)
     suffix = "PRIVADA_ARM64" if private else "ARM64"
@@ -727,13 +729,7 @@ def main():
                 f"- Paquete `{package}`. Código de versión {new_version}. ABI `arm64-v8a`.\n"
                 "- MP3 de apertura verificado byte por byte dentro de la APK.\n"
                 f"\n{evidence}\n\n"
-                "La comparación de actualización de este ZIP parte de la 4.61 firmada en Cloud. "
-                "La 4.61 pública de GitHub tiene otro certificado y requiere la migración incluida. "
-                "Verificá dos copias del respaldo antes de reemplazar esa instalación. "
-                "[Auditoría de certificados](https://github.com/francoteran-create/despertador-flash-android/actions/runs/48174458763)\n\n"
-                "La validación en un Galaxy S9+ con Android 10 debe comprobar instalación limpia, "
-                "restauración y actualización. Probá la música de apertura y sus interrupciones, "
-                "Bloques de Neón, Viborita, alarmas, transcripción y reconocimiento de sonidos.\n",
+                + (ROOT / "docs/validacion-migracion-4.62.md").read_text(encoding="utf-8"),
                 encoding="utf-8",
             )
             files.append((tests, tests.name))
