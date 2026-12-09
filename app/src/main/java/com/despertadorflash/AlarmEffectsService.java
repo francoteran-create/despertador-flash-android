@@ -37,8 +37,12 @@ public final class AlarmEffectsService extends Service {
   if(i==null||STOP.equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
   int id=i.getIntExtra("id",-1);
   if(id<0||id>=5){stopSelf();return START_NOT_STICKY;}
-  clearEffects();
   android.content.SharedPreferences p=getSharedPreferences("aurora",0);
+  if(!p.getBoolean("on"+id,false)){
+   if(activeId<0)stopSelf();
+   return START_NOT_STICKY;
+  }
+  clearEffects();
   NotificationManager manager=getSystemService(NotificationManager.class);
   if(Build.VERSION.SDK_INT>=26){
    NotificationChannel ch=new NotificationChannel(CHANNEL,getString(R.string.brand_alarm_channel, getString(R.string.brand_name)),NotificationManager.IMPORTANCE_HIGH);

@@ -51,6 +51,8 @@ internal class GestureCamera(
     private val main = ContextCompat.getMainExecutor(activity)
     private val handler = Handler(Looper.getMainLooper())
     private val cadence = SignCameraCadence()
+    var minimumFrameIntervalMs = 0L
+    var renderHandTracks = true
     private val transform = ImageProxyTransformFactory().apply { isUsingRotationDegrees = true }
     @Volatile private var open = true
     private var provider: ProcessCameraProvider? = null
@@ -114,7 +116,7 @@ internal class GestureCamera(
     private fun analyze(image: ImageProxy, view: PreviewView) {
         try {
             val at = SystemClock.elapsedRealtime()
-            if (!open || at - lastFrame < cadence.intervalMs) return
+            if (!open || at - lastFrame < maxOf(cadence.intervalMs, minimumFrameIntervalMs)) return
             lastFrame = at
             val rotation = image.imageInfo.rotationDegrees
             val raw = image.toBitmap()
@@ -131,7 +133,7 @@ internal class GestureCamera(
             } finally { rotated.recycle() }
             val width = if (rotation % 180 == 0) image.width else image.height
             val height = if (rotation % 180 == 0) image.height else image.width
-            val tracks = result.landmarks().filter { hand ->
+            val tracks = if (!renderHandTracks) emptyList() else result.landmarks().filter { hand ->
                 hand.size == 21 && hand.all { it.x().isFinite() && it.y().isFinite() }
             }.map { hand ->
                 FloatArray(42) { i -> if (i % 2 == 0) hand[i / 2].x() * width else hand[i / 2].y() * height }

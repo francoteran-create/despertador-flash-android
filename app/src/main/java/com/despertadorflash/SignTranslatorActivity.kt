@@ -534,6 +534,10 @@ class SignTranslatorActivity : ComponentActivity() {
 
             Column(Modifier.weight(1f).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.sign_beta_label), color = yellow,
+                    style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.sign_beta_notice), style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(bottom = 8.dp))
                 if (mode != SignMode.DICTIONARY) {
                     if (!teaching) SignAction(if (feed == null) R.string.sign_start_recognizing else R.string.sign_stop,
                         cyan, enabled = !takingSample, onClick = ::toggleCapture)

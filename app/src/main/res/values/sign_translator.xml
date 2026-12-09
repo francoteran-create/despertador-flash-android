@@ -137,4 +137,6 @@
     <string name="sign_alphabet_error">El modelo de letras no se pudo abrir. Tus señas personales siguen disponibles.</string>
     <string name="sign_alphabet_letters">Letras ASL disponibles: A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y y Z.</string>
     <string name="sign_practice_recognized">Texto reconocido: %1$s</string>
+    <string name="sign_beta_label">BETA</string>
+    <string name="sign_beta_notice">Esta función se encuentra en desarrollo. Las próximas actualizaciones incorporarán nuevas señas, mayor precisión y mejores capacidades de traducción e interpretación.</string>
 </resources>

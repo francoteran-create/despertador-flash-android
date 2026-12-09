@@ -9,6 +9,8 @@ class SignTranslatorTest {
     @get:Rule val compose = createAndroidComposeRule<SignTranslatorActivity>()
 
     @Test fun opensWithCameraOffAndListsInstalledPackages() {
+        compose.onNodeWithText("BETA").assertIsDisplayed()
+        compose.onNodeWithText("Esta función se encuentra en desarrollo.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Cámara apagada").performScrollTo().assertExists()
         compose.onNodeWithText("RECONOCER", substring = false).assertHasClickAction()
         compose.onNodeWithText("Alfabeto ASL · Estados Unidos + mis señas").performScrollTo().assertExists()

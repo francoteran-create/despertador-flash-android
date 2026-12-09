@@ -22,7 +22,7 @@ class HomeGestureShortcutTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
                     val root = activity.window.decorView
-                    val hand = control(root, "Activar control gestual rápido")
+                    val hand = control(root, "Control gestual continuo")
                     val settings = control(root, "AJUSTES")
                     assertSame(hand.parent, settings.parent)
                     assertTrue(hand.isClickable)
@@ -30,6 +30,14 @@ class HomeGestureShortcutTest {
                     val widthDp = hand.layoutParams.width / activity.resources.displayMetrics.density
                     assertTrue(widthDp >= 48)
                     assertFalse(hand.isSelected)
+                    assertTrue(hand.createAccessibilityNodeInfo().isCheckable)
+                    assertFalse(hand.createAccessibilityNodeInfo().isChecked)
+                    control(root, "Abrir mi perfil")
+                    val formerLogo = activity.getString(R.string.brand_accessibility_description,
+                        activity.getString(R.string.brand_name))
+                    val descriptions = arrayListOf<View>()
+                    root.findViewsWithText(descriptions, formerLogo, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+                    assertTrue(descriptions.none { it.contentDescription == formerLogo })
                 }
             }
         } finally {

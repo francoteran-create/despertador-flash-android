@@ -409,17 +409,16 @@ public class MainActivity extends ComponentActivity {
   scroll.addView(hero);screen.addView(scroll,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(screen);
   getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);
   LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-  ImageView brand=new ImageView(this);
-  brand.setImageResource(R.mipmap.bim_bam_icon);
-  brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
-  brand.setPadding(dp(4),dp(5),dp(4),dp(5));
-  brand.setContentDescription(getString(R.string.brand_accessibility_description,getString(R.string.brand_name)));
-  top.addView(brand,new LinearLayout.LayoutParams(0,dp(76),1));
+  top.setGravity(Gravity.CENTER);
   LinearLayout settings=neonTile("AJUSTES",10,()->{settingsPage=true;render();});
   LinearLayout hand=neonTile("GESTO",11,()->{if(quickGesture!=null){OpeningAudio.stop();quickGesture.toggle();}});
-  hand.setContentDescription("Activar control gestual rápido");
-  top.addView(hand,new LinearLayout.LayoutParams(dp(50),dp(76)));
-  top.addView(settings,new LinearLayout.LayoutParams(dp(70),dp(76)));
+  hand.setContentDescription("Control gestual continuo");
+  hand.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+   @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
+    super.onInitializeAccessibilityNodeInfo(host,info);
+    info.setClassName(Switch.class.getName());info.setCheckable(true);info.setChecked(host.isSelected());
+   }
+  });
   profileShortcut=new android.widget.ImageView(this);
   profileShortcut.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
   profileShortcut.setPadding(dp(4),dp(4),dp(4),dp(4));
@@ -440,6 +439,10 @@ public class MainActivity extends ComponentActivity {
   portraitSize.leftMargin=dp(8);top.addView(profileAction,portraitSize);
   refreshProfileShortcut();
   hero.addView(top);
+  LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);
+  controls.addView(hand,new LinearLayout.LayoutParams(dp(76),dp(66)));
+  controls.addView(settings,new LinearLayout.LayoutParams(dp(88),dp(66)));
+  hero.addView(controls);
   LinearLayout gesturePanel=new LinearLayout(this);
   gesturePanel.setOrientation(LinearLayout.VERTICAL);
   gesturePanel.setPadding(dp(10),dp(7),dp(10),dp(7));
@@ -453,18 +456,16 @@ public class MainActivity extends ComponentActivity {
    ()->alarmActive||timerAlertActive||pendingAlarmLaunch||pendingTimerLaunch||AlarmEffectsService.activeId>=0);
   neonPair(hero,"DETECCIÓN DE SONIDOS",2,()->openSense(SenseActivity.MODE_SOUND),"TRANSCRIPCIÓN",3,()->openSense(SenseActivity.MODE_SPEECH));
   neonPair(hero,"ALARMA",0,()->{alarmsPage=true;render();},"TEMPORIZADOR",1,()->{timerPage=true;render();});
-  neonPair(hero,"SOS",4,()->startActivity(new Intent(this,AuroraSosActivity.class)),"REGISTROS",5,()->startActivity(new Intent(this,RecordsActivity.class)));
+  neonPair(hero,"SOS",4,()->startActivity(new Intent(this,AuroraSosActivity.class)),"SENTIR LA MÚSICA",6,()->startActivity(new Intent(this,AuroraMusicActivity.class)));
   Button gestures=btn(getString(R.string.gesture_control));hero.addView(gestures);
   gestures.setOnClickListener(v->startActivity(new Intent(this,GestureControlActivity.class)));
-  Button assistant=btn(getString(R.string.assistant_title));hero.addView(assistant);
-  assistant.setOnClickListener(v->startActivity(new Intent(this,AuroraAssistantActivity.class)));
   Button games=btn("JUEGOS");hero.addView(games);
   games.setOnClickListener(v->startActivity(new Intent(this,NeonGamesActivity.class)));
   LinearLayout more=AuroraDesign.disclosure(hero,"Más funciones");
   Button signs=btn(getString(R.string.gesture_suspended_signs));more.addView(signs);
   signs.setOnClickListener(v->startActivity(new Intent(this,SignTranslatorActivity.class)));
 
-  neonPair(more,"SENTIR LA MÚSICA",6,()->startActivity(new Intent(this,AuroraMusicActivity.class)),"COMUNICAR",7,()->{communicationPage=true;render();});
+  neonPair(more,"REGISTROS",5,()->startActivity(new Intent(this,RecordsActivity.class)),"COMUNICAR",7,()->{communicationPage=true;render();});
   neonPair(more,getString(R.string.brand_voice_menu, getString(R.string.brand_name)),8,()->startActivity(new Intent(this,AuroraVoiceActivity.class)),"MOSTRADOR",9,()->startActivity(new Intent(this,AuroraCounterActivity.class)));
  }
  private void refreshProfileShortcut(){
@@ -1057,7 +1058,6 @@ public class MainActivity extends ComponentActivity {
  LinearLayout details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);details.setVisibility(View.GONE);card.addView(details);
  options.setOnClickListener(v->{boolean open=details.getVisibility()!=View.VISIBLE;details.setVisibility(open?View.VISIBLE:View.GONE);options.setText(open?"⚙  CERRAR CONFIGURACIÓN":"⚙  CONFIGURAR ALARMA");});
  Button days=btn("Días de la alarma · "+(id+1));details.addView(days);days.setOnClickListener(v->{String[] labels={"Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"};boolean[] checked=new boolean[7];int mask=prefs.getInt("days"+id,127);for(int j=0;j<7;j++)checked[j]=(mask&(1<<j))!=0;new AlertDialog.Builder(this).setTitle("Elegí los días").setMultiChoiceItems(labels,checked,(d,which,on)->checked[which]=on).setPositiveButton("Guardar",(d,w)->{int msk=0;for(int j=0;j<7;j++)if(checked[j])msk|=(1<<j);prefs.edit().putInt("days"+id,msk).apply();cancelSnooze(this,id);schedule(this,id);if(msk==0)Toast.makeText(this,"Sin días seleccionados: esta alarma no sonará",Toast.LENGTH_LONG).show();}).setNegativeButton("Cancelar",null).show();});
- Button delete=btn("Eliminar alarma · "+(id+1));details.addView(delete);delete.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Eliminar alarma").setMessage("¿Querés eliminar esta alarma?").setPositiveButton("Eliminar",(d,w)->{prefs.edit().putBoolean("on"+id,false).putBoolean("created"+id,false).apply();schedule(this,id);render();}).setNegativeButton("Cancelar",null).show());
  Button edit=btn("Cambiar hora · "+(id+1));details.addView(edit);edit.setOnClickListener(v->new TimePickerDialog(this,(picker,hh,mm)->{prefs.edit().putInt("h"+id,hh).putInt("m"+id,mm).putBoolean("on"+id,true).apply();cancelSnooze(this,id);schedule(this,id);render();},h,m,true).show());
   String flashState=!prefs.getBoolean("alarm_flash"+id,prefs.getBoolean("torch_alert",true))?"DESACTIVADO":hasPermission(android.Manifest.permission.CAMERA)?"ACTIVADO":"SIN PERMISO DE CÁMARA";
   details.addView(txt("Flash LED: "+flashState+" · Vibración: "+(prefs.getBoolean("alarm_vibration"+id,true)?"SÍ":"NO")+" · Sonido: "+(prefs.getBoolean("alarm_sound"+id,false)?"SÍ":"NO"),14));
@@ -1065,7 +1065,27 @@ public class MainActivity extends ComponentActivity {
   details.addView(txt("Última vibración: "+prefs.getString("last_alarm_vibration"+id,"Sin prueba programada"),13));
   details.addView(txt("Último sonido: "+prefs.getString("last_alarm_audio"+id,"Sin prueba programada"),13));
   Button effects=btn("Sonido, vibración y flash · "+(id+1));details.addView(effects);effects.setOnClickListener(v->configureAlarmEffects(id));
+  Button delete=btn("Eliminar alarma · "+(id+1));card.addView(delete);
+  delete.setOnClickListener(v->new AlertDialog.Builder(this)
+   .setTitle("Eliminar alarma "+(id+1))
+   .setMessage("Se eliminarán definitivamente esta alarma y su configuración.")
+   .setPositiveButton("Eliminar",(dialog,which)->deleteAlarm(id))
+   .setNegativeButton("Cancelar",null).show());
   root.addView(card);
+ }
+ void deleteAlarm(int id){
+  SharedPreferences.Editor editor=prefs.edit();
+  for(String key:new String[]{"on","created","h","m","days","armed_at","snooze_until",
+   "alarm_flash","alarm_sound","alarm_vibration","alarm_tone","alarm_volume","alarm_duration",
+   "last_alarm_audio","last_alarm_delivery","last_alarm_flash","last_alarm_vibration"}){
+   editor.remove(key+id);
+  }
+  editor.apply();
+  schedule(this,id);
+  if(AlarmEffectsService.activeId==id)stopService(new Intent(this,AlarmEffectsService.class));
+  NotificationManager notifications=getSystemService(NotificationManager.class);
+  if(notifications!=null)notifications.cancel(2000+id);
+  render();
  }
  void configureAlarmEffects(int id){
   LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(18),dp(12),dp(18),dp(12));

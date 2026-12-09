@@ -41,6 +41,18 @@ class GestureConfirmationTest {
         assertEquals(HandCommand.INDEX, gate.update(HandCommand.INDEX, 1, 1390).confirmed)
     }
 
+    @Test fun reopeningTheCameraDoesNotRearmAHeldGesture() {
+        val gate = GestureConfirmation(350)
+        gate.update(HandCommand.PALM, 1, 0)
+        gate.update(HandCommand.PALM, 1, 180)
+        assertEquals(HandCommand.PALM, gate.update(HandCommand.PALM, 1, 360).confirmed)
+        for (at in listOf(2300L, 2475L, 2650L, 2825L)) {
+            val held = gate.update(HandCommand.PALM, 1, at)
+            assertTrue(held.lowerHand)
+            assertNull(held.confirmed)
+        }
+    }
+
     @Test fun nativeLabelsCoverExactlySevenControlGestures() {
         val labels = listOf("Closed_Fist", "Open_Palm", "Pointing_Up", "Thumb_Down", "Thumb_Up", "Victory", "ILoveYou")
         assertEquals(7, labels.mapNotNull(HandCommand::fromCategory).toSet().size)

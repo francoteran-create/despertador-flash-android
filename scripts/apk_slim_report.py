@@ -3,6 +3,7 @@ from collections import defaultdict
 from pathlib import Path
 from zipfile import ZipFile
 import argparse
+import csv
 import hashlib
 import json
 
@@ -39,33 +40,54 @@ def inventory(path):
 
 
 def comparison(apk, private=False):
-    baseline = json.loads((ROOT / "docs/apk-baseline-4.61.json").read_text())
+    baseline = json.loads((ROOT / "docs/apk-baseline-4.63.json").read_text())
     current = inventory(apk)
     before, after = baseline["apk_bytes"], current["apk_bytes"]
     lines = [
-        "# BIM BAM 4.62 · Comparativa de APK ARM64",
+        "# BIM BAM 4.63 · Comparativa de APK ARM64",
         "",
-        f"APK local 4.61 de referencia: {before:,} bytes. APK 4.62: {after:,} bytes.",
+        f"APK privada 4.62 (106) de referencia: {before:,} bytes. APK 4.63: {after:,} bytes.",
         f"Diferencia: {after - before:+,} bytes ({(after / before - 1) * 100:+.2f} %).",
         "",
-        f"SHA-256 4.61: `{baseline['sha256']}`",
-        f"SHA-256 4.62: `{current['sha256']}`",
+        f"SHA-256 4.62 (106): `{baseline['sha256']}`",
+        f"SHA-256 4.63: `{current['sha256']}`",
         "",
         "Cada categoría suma el tamaño comprimido de sus entradas ZIP. El archivo completo incluye alineación, firma y metadatos adicionales.",
         "",
-        "| Categoría | 4.61 (bytes) | 4.62 (bytes) | Diferencia |",
+        "| Categoría | 4.62 (106) | 4.63 | Diferencia |",
         "| --- | ---: | ---: | ---: |",
     ]
     for key, old in baseline["groups"].items():
         new = current["groups"][key]
         lines.append(f"| {key} | {old:,} | {new:,} | {new - old:+,} |")
     if private:
-        notes = ("La referencia es la APK pública ARM64 de 4.61. Esta medición incluye "
-                 "el MP3 en la APK privada de 4.62 y los metadatos de su empaquetado.")
+        notes = ("La referencia y la entrega incluyen el MP3 privado original y las bibliotecas ARM64 comprimidas.")
     else:
-        notes = (ROOT / "docs/optimizacion-4.62.md").read_text().strip()
+        notes = (ROOT / "docs/optimizacion-4.63.md").read_text().strip()
     lines.extend(["", notes, ""])
     return "\n".join(lines)
+
+
+def write_entry_comparison(path, previous, current):
+    with ZipFile(previous) as old_apk, ZipFile(current) as new_apk:
+        old = {entry.filename: entry for entry in old_apk.infolist()}
+        new = {entry.filename: entry for entry in new_apk.infolist()}
+
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow([
+            "entrada", "bytes_106", "bytes_108", "delta_bytes",
+            "bytes_sin_compresion_106", "bytes_sin_compresion_108",
+        ])
+        for name in sorted(old.keys() | new.keys()):
+            before = old.get(name)
+            after = new.get(name)
+            old_size = before.compress_size if before else 0
+            new_size = after.compress_size if after else 0
+            writer.writerow([
+                name, old_size, new_size, new_size - old_size,
+                before.file_size if before else 0, after.file_size if after else 0,
+            ])
 
 
 if __name__ == "__main__":

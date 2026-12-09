@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 SIGNER_PIN = Path(__file__).resolve().parents[1] / "config/bim-bam-signer.sha256"
 
@@ -62,7 +62,13 @@ def verify_clean_install_package(apk):
     )
     if re.search(split_or_test_only, manifest, re.MULTILINE):
         raise ValueError("La entrega limpia requiere una APK completa sin restricciones de prueba.")
+    if not re.search(r"^\s*A: android:extractNativeLibs\([^)]*\)=\(type 0x12\)0xffffffff$", manifest, re.MULTILINE):
+        raise ValueError("La APK privada debe permitir la extracción de sus bibliotecas.")
     with ZipFile(apk) as archive:
+        native = [entry for entry in archive.infolist() if re.fullmatch(r"lib/[^/]+/[^/]+[.]so", entry.filename)]
+        if ({entry.filename.split("/")[1] for entry in native} != {"arm64-v8a"}
+                or any(entry.compress_type != ZIP_DEFLATED for entry in native)):
+            raise ValueError("Se requieren únicamente bibliotecas ARM64 comprimidas.")
         bad_entry = archive.testzip()
     if bad_entry is not None:
         raise ValueError(f"La APK contiene una entrada ZIP dañada: {bad_entry}.")
@@ -70,13 +76,12 @@ def verify_clean_install_package(apk):
     return signer, package, version
 
 def verify_update(apk, previous):
-    signer = verify_expected_signer(apk)
+    signer, package, version = verify_clean_install_package(apk)
     if certificate(previous) != signer:
         raise ValueError("El certificado de la APK anterior difiere del de la actualización.")
-    package, version, min_sdk = package_metadata(apk)
     old_package, old_version, _ = package_metadata(previous)
     if ("com.despertadorflash.beta427" != package or old_package != package
-            or version < old_version or min_sdk > 29):
+            or version <= old_version):
         raise ValueError("El paquete, código de versión o SDK mínimo impiden la actualización en Android 10.")
     return signer, package, old_version, version
 

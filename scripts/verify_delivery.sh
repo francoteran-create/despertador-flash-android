@@ -9,7 +9,7 @@ badging=$("$tools/aapt" dump badging "$apk")
 grep -F "package: name='com.despertadorflash.beta427'" <<< "$badging"
 brand=$(sed -n 's/^commercialName=//p' config/branding.properties)
 grep -F "application-label:'${brand}'" <<< "$badging"
-grep -F "versionCode='104' versionName='4.62-bim-bam-beta'" <<< "$badging"
+grep -F "versionCode='108' versionName='4.63-bim-bam-beta'" <<< "$badging"
 resources=$("$tools/aapt" dump --values resources "$apk")
 grep -F 'mipmap/bim_bam_icon' <<< "$resources"
 grep -F 'VAMOS A HACER TU MUNDO VIBRAR' <<< "$resources"
