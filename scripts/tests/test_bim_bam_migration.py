@@ -1,3 +1,4 @@
+import contextlib
 import io
 from pathlib import Path
 import shutil
@@ -20,6 +21,8 @@ class LocalPhone(migration.Phone):
         root.mkdir()
 
     def as_app(self, *args, **options):
+        if not options.get("capture_output"):
+            options.setdefault("stderr", subprocess.PIPE)
         return subprocess.run(args, cwd=self.root, check=True, **options)
 
     def shell(self, *args, **options):
@@ -55,11 +58,13 @@ class BimBamMigrationTest(unittest.TestCase):
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(payload)
             backup = root / "respaldo"
-            migration.backup(old, backup)
+            with contextlib.redirect_stdout(io.StringIO()):
+                migration.backup(old, backup)
             new = LocalPhone(root / "new-app", new_apk)
             with self.assertRaisesRegex(ValueError, "no coincide"):
                 migration.restore(new, backup, old_apk)
-            migration.restore(new, backup, new_apk)
+            with contextlib.redirect_stdout(io.StringIO()):
+                migration.restore(new, backup, new_apk)
             self.assertEqual((backup / "anterior-base.apk").read_bytes(), old_apk.read_bytes())
             for name, payload in data.items():
                 self.assertEqual((new.root / name).read_bytes(), payload)
