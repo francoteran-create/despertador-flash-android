@@ -716,7 +716,10 @@ def main():
                      "La instalación física de 4.62 queda pendiente.")
 
     OUT.mkdir(exist_ok=True)
-    suffix = "PRIVADA_ARM64" if private else "ARM64"
+    if args.private_clean:
+        suffix = f"PRIVADA_ARM64_{new_version}"
+    else:
+        suffix = "PRIVADA_ARM64" if private else "ARM64"
     target = OUT / f"BIM_BAM_4_62_{suffix}.zip"
     apk_name = f"BIM_BAM_4_62_{suffix}.apk"
     with TemporaryDirectory(dir=OUT) as directory:
