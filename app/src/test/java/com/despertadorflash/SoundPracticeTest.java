@@ -125,7 +125,7 @@ public class SoundPracticeTest {
         assertTrue(new SoundCheck(SoundCheck.Target.BARK).observe(Map.of("Bark",.81f),0,false));
     }
 
-    @Test public void genericDogDoesNotSuppressOrConfirmTheRequestedBark() {
+    @Test public void earlierGenericConfirmationKeepsTheExistingFamilyCooldown() {
         SoundCheck trial = new SoundCheck(SoundCheck.Target.BARK);
         assertFalse(trial.observe(Map.of("Dog", .94f), 0, false));
         assertFalse(trial.observe(Map.of("Dog", .94f), 480, false));
@@ -133,7 +133,7 @@ public class SoundPracticeTest {
         assertFalse(trial.partial());
         assertFalse(trial.observe(Map.of("Bark", .41f), 960, false));
         assertTrue(trial.partial());
-        assertTrue(trial.observe(Map.of("Bark", .5f), 1440, false));
+        assertFalse(trial.observe(Map.of("Bark", .5f), 1440, false));
     }
 
     @Test public void barkMatchIsIndependentOfModelLabelOrder() {

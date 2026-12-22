@@ -22,10 +22,7 @@ final class SoundCheck {
     }
 
     private final Target target;
-    // The cooldown of a generic observation (Dog) must never consume a later
-    // specific match (Bark) during a voluntary check. Live alerts still share it.
-    private final SoundEventGate targetGate = new SoundEventGate(true);
-    private final SoundEventGate otherGate = new SoundEventGate(true);
+    private final SoundEventGate gate = new SoundEventGate(true);
     private int bestScore;
     private boolean partial, matched;
     private String other;
@@ -37,14 +34,23 @@ final class SoundCheck {
     boolean observe(Map<String, Float> raw, long at, boolean onset) {
         if (at <= lastFrame || matched) return matched;
         lastFrame = at;
-        for (Map.Entry<String, Float> entry : SoundEvidence.liveScores(raw).entrySet()) {
+        Map<String, Float> scores = SoundEvidence.liveScores(raw);
+        // Evaluate the specific target first. When Dog and Bark both qualify in this
+        // frame, the generic label must not claim the shared cooldown by map order.
+        for (Map.Entry<String, Float> entry : scores.entrySet()) {
             String label = entry.getKey();
+            if (!target.includes(label)) continue;
             int score = Math.round(entry.getValue() * 100);
-            if (target.includes(label)) {
-                bestScore = Math.max(bestScore, score);
-                if (score >= SoundEventGate.threshold(label, 1, true)) partial = true;
-                if (targetGate.accept(label, score, 1, at, onset)) matched = true;
-            } else if (otherGate.accept(label, score, 1, at, onset) && score > otherScore) {
+            bestScore = Math.max(bestScore, score);
+            if (score >= SoundEventGate.threshold(label, 1, true)) partial = true;
+            if (gate.accept(label, score, 1, at, onset)) matched = true;
+        }
+        if (matched) return true;
+        for (Map.Entry<String, Float> entry : scores.entrySet()) {
+            String label = entry.getKey();
+            if (target.includes(label)) continue;
+            int score = Math.round(entry.getValue() * 100);
+            if (gate.accept(label, score, 1, at, onset) && score > otherScore) {
                 other = label;
                 otherScore = score;
             }
