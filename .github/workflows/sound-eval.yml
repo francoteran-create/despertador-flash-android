@@ -1,17 +1,12 @@
 name: Medir la prueba rápida con audio de evaluación
 on:
   workflow_dispatch:
-  push:
-    branches: ['bim-bam-4.64-validacion']
-    paths:
-      - '.github/workflows/sound-eval.yml'
-      - 'scripts/sound_audit/evaluate_fsd_quick.py'
 permissions:
   contents: read
 jobs:
   evaluate:
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +28,16 @@ jobs:
           cd "$RUNNER_TEMP"
           mkdir fsd && cd fsd
           for part in ground_truth.zip metadata.zip eval_audio.z01 eval_audio.zip; do
-            curl -fsSL --max-time 420 --retry 1 "https://zenodo.org/records/4060432/files/FSD50K.$part?download=1" -o "FSD50K.$part" &
+            (
+              for attempt in 1 2 3; do
+                if curl -fsSL --connect-timeout 30 --max-time 900 --continue-at - \
+                    "https://zenodo.org/records/4060432/files/FSD50K.$part?download=1" -o "FSD50K.$part"; then
+                  exit 0
+                fi
+                sleep 5
+              done
+              exit 1
+            ) &
             jobs_list+=("$!")
           done
           for job in "${jobs_list[@]}"; do wait "$job"; done
