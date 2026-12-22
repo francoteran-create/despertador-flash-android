@@ -457,6 +457,8 @@ public class MainActivity extends ComponentActivity {
   neonPair(hero,"DETECCIÓN DE SONIDOS",2,()->openSense(SenseActivity.MODE_SOUND),"TRANSCRIPCIÓN",3,()->openSense(SenseActivity.MODE_SPEECH));
   neonPair(hero,"ALARMA",0,()->{alarmsPage=true;render();},"TEMPORIZADOR",1,()->{timerPage=true;render();});
   neonPair(hero,"SOS",4,()->startActivity(new Intent(this,AuroraSosActivity.class)),"SENTIR LA MÚSICA",6,()->startActivity(new Intent(this,AuroraMusicActivity.class)));
+  LinearLayout lips=lipReadingTile();hero.addView(lips);
+  AuroraDesign.spacing(lips,0,9);
   Button gestures=btn(getString(R.string.gesture_control));hero.addView(gestures);
   gestures.setOnClickListener(v->startActivity(new Intent(this,GestureControlActivity.class)));
   Button games=btn("JUEGOS");hero.addView(games);
@@ -476,13 +478,37 @@ public class MainActivity extends ComponentActivity {
   profileShortcutLabel.setVisibility(avatar==null?View.VISIBLE:View.GONE);
  }
  LinearLayout neonTile(String label,int icon,Runnable navigate){
+  LinearLayout tile=neonButton(label,icon,navigate);
+  NeonHomeIcon symbol=new NeonHomeIcon(this,icon);tile.addView(symbol,new LinearLayout.LayoutParams(dp(icon>=10?29:52),dp(icon>=10?29:52)));
+  TextView name=txt(label,icon>=10?10:14);name.setPadding(0,dp(3),0,0);name.setGravity(Gravity.CENTER);name.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));name.setTextColor(Color.WHITE);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
+  return tile;
+ }
+ private LinearLayout neonButton(String label,int icon,Runnable navigate){
   LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(4),dp(6),dp(4),dp(6));
   tile.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x55fff94a),AuroraDesign.surface(this,0xe615202b,0xe6090913,icon==4?0xffffbf37:icon%2==0?0xff36d6ea:0xffd05cad,20),null));
   tile.setElevation(dp(5));if(Build.VERSION.SDK_INT>=28){tile.setOutlineAmbientShadowColor(0xff00eaff);tile.setOutlineSpotShadowColor(0xff00eaff);}
   tile.setClickable(true);tile.setFocusable(true);tile.setContentDescription(label);tile.setOnClickListener(v->navigate.run());
   tile.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.setClassName(Button.class.getName());}});
-  NeonHomeIcon symbol=new NeonHomeIcon(this,icon);tile.addView(symbol,new LinearLayout.LayoutParams(dp(icon>=10?29:52),dp(icon>=10?29:52)));
-  TextView name=txt(label,icon>=10?10:14);name.setPadding(0,dp(3),0,0);name.setGravity(Gravity.CENTER);name.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));name.setTextColor(Color.WHITE);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
+  return tile;
+ }
+ private LinearLayout lipReadingTile(){
+  String title=getString(R.string.lips_title), status=getString(R.string.lips_soon);
+  LinearLayout tile=neonButton(getString(R.string.lips_action,title,status),NeonHomeIcon.LIPS,
+   ()->startActivity(new Intent(this,LipReadingPreviewActivity.class)));
+  tile.setOrientation(LinearLayout.HORIZONTAL);
+  tile.setMinimumHeight(dp(68));
+  tile.addView(new NeonHomeIcon(this,NeonHomeIcon.LIPS),new LinearLayout.LayoutParams(dp(52),dp(52)));
+  LinearLayout labels=new LinearLayout(this);
+  labels.setOrientation(LinearLayout.VERTICAL);
+  labels.setPadding(dp(12),0,dp(8),0);
+  labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+  TextView name=txt(title,16);
+  name.setAllCaps(true);name.setTypeface(Typeface.DEFAULT_BOLD);name.setPadding(0,0,0,0);
+  labels.addView(name);
+  TextView soon=txt(status,15);
+  soon.setTextColor(AuroraDesign.CYAN);soon.setPadding(0,dp(2),0,0);
+  labels.addView(soon);
+  tile.addView(labels,new LinearLayout.LayoutParams(-2,-2));
   return tile;
  }
  void neonPair(LinearLayout hero,String a,int ai,Runnable ar,String b,int bi,Runnable br){

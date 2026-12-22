@@ -4,6 +4,7 @@ import android.graphics.*;
 import android.view.View;
 /** Static neon line icons; native controls own all input and accessibility. */
 public final class NeonHomeIcon extends View {
+ public static final int LIPS=12;
  private final int kind;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
  private Canvas canvas;
@@ -15,6 +16,24 @@ public final class NeonHomeIcon extends View {
  @Override protected void onDraw(Canvas c){super.onDraw(c);canvas=c;float scale=Math.min(getWidth(),getHeight())/64f;c.save();c.translate((getWidth()-64*scale)/2,(getHeight()-64*scale)/2);c.scale(scale,scale);
  int Y=0xffffff24,C=0xff32efff;color(Y);
  switch(kind){
+ case LIPS: {
+  Path lips=new Path();
+  lips.moveTo(9,32);
+  lips.cubicTo(18,29,23,16,32,23);
+  lips.cubicTo(41,16,46,29,55,32);
+  lips.cubicTo(43,50,21,50,9,32);
+  lips.close();
+  lips.moveTo(9,32);
+  lips.cubicTo(20,35,24,29,32,32);
+  lips.cubicTo(40,29,44,35,55,32);
+  c.drawPath(lips,paint);
+  color(C);
+  line(7,22,7,12);line(7,12,17,12);
+  line(47,12,57,12);line(57,12,57,22);
+  line(7,42,7,52);line(7,52,17,52);
+  line(47,52,57,52);line(57,52,57,42);
+  break;
+ }
  case 0: {Path p=new Path();p.moveTo(16,43);p.lineTo(21,37);p.lineTo(21,27);p.cubicTo(21,13,43,13,43,27);p.lineTo(43,37);p.lineTo(48,43);p.close();c.drawPath(p,paint);arc(27,42,37,51,0,180);line(32,6,32,11);line(11,15,16,20);line(53,15,48,20);break;}
  case 1: color(C);oval(12,15,52,55);color(Y);line(32,35,32,23);line(32,35,43,30);line(32,7,32,15);line(26,7,38,7);line(48,17,53,12);break;
  case 2: {Path p=new Path();p.moveTo(22,23);p.cubicTo(23,6,52,6,51,26);p.cubicTo(51,39,37,38,37,47);p.cubicTo(37,57,24,55,24,46);c.drawPath(p,paint);arc(27,17,43,34,170,245);color(C);for(int i=0;i<3;i++){float x=5+i*5;line(x,30-i*4,x,34+i*4);}break;}
