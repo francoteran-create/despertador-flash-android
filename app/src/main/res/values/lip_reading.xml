@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lips_title">Lectura de labios</string>
+    <string name="lips_soon">Próximamente</string>
+    <string name="lips_action">%1$s. %2$s. Conocé las funciones previstas.</string>
+    <string name="lips_intro">Queremos que puedas seguir una conversación cara a cara, incluso cuando hay mucho ruido.</string>
+    <string name="lips_captions">Subtítulos en tiempo real</string>
+    <string name="lips_captions_detail">Con permiso de la otra persona, podrías apuntar la cámara a su rostro y leer en pantalla lo que dice mientras habla.</string>
+    <string name="lips_noise">Conversaciones con ruido</string>
+    <string name="lips_noise_detail">Si hay música o varias voces, combinaríamos el movimiento de los labios con el audio del micrófono para mejorar la transcripción.</string>
+    <string name="lips_silent">Lectura sin sonido</string>
+    <string name="lips_silent_detail">También queremos reconocer palabras solo por el movimiento de los labios. Como muchas se ven parecidas, este modo será experimental.</string>
+    <string name="lips_privacy">Esta vista previa es informativa. No activa la cámara ni el micrófono.</string>
+</resources>

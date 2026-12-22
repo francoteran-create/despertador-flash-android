@@ -41,6 +41,7 @@
 </activity>
 <activity android:name=".AuroraAssistantActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
 <activity android:name=".GestureControlActivity" android:exported="false"/>
+<activity android:name=".LipReadingPreviewActivity" android:label="@string/lips_title" android:exported="false"/>
 <activity android:name=".SignTranslatorActivity" android:exported="false"
  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
  android:windowSoftInputMode="adjustResize"/>
