@@ -45,7 +45,7 @@ internal class ConversationStage(activity: SenseActivity) {
 private val conversationActions = linkedMapOf(
     "languages" to "Idiomas", "translation" to "Traducción",
     "history" to "Historial de esta conversación", "records" to "Registros guardados",
-    "diagnostic" to "Diagnóstico", "assist" to "Asistente de imágenes",
+    "speechCheck" to "Probar voz en español", "diagnostic" to "Diagnóstico", "assist" to "Asistente de imágenes",
     "sounds" to "Escuchar sonidos", "rotate" to "Vista horizontal"
 )
 

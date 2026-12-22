@@ -38,4 +38,17 @@ class ConversationStageTest {
         compose.onNodeWithText("Detener").performClick()
         compose.runOnIdle { assertEquals(listOf("start", "stop"), actions) }
     }
+
+    @Test fun speechCheckIsAnExplicitActionAndDoesNotTriggerTranslation() {
+        val actions = mutableListOf<String>()
+        compose.setContent {
+            ConversationScreen(ConversationUi(transcript = "Hola\nNos vemos …", listening = true), null, "Luz") {
+                actions += it
+            }
+        }
+        compose.onNodeWithText("Hola\nNos vemos …").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Opciones de transcripción").performClick()
+        compose.onNodeWithText("Probar voz en español").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("speechCheck"), actions) }
+    }
 }

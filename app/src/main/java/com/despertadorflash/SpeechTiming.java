@@ -15,6 +15,11 @@ final class SpeechTiming {
  private float minimum, maximum;
  private boolean sawPartial;
 
+ void reset(){
+  engine="Sin iniciar";input="No informada por Android";
+  readyMs=partialMs=finalMs=-1;
+  rmsSamples=0;
+ }
  void engine(boolean local){engine=local?"Reconocedor local de Android":"Proveedor de voz de Android";}
  void request(long now){
   requestAt=now;readyAt=-1;voiceEndedAt=-1;sawPartial=false;

@@ -144,13 +144,16 @@ public final class SenseActivity extends ComponentActivity {
  private final TranslationWorkQueue translationQueue=new TranslationWorkQueue();
  private long newestTranslationId=-1L;
  private volatile String lastTranslationFailure="ninguno";
- private String partialTranscript="";
+ private final LiveTranscript transcript=new LiveTranscript();
+ private int speechTurn;
+ private SpeechCheckDialog speechCheck;
+ private int recoveredDrafts;
  private int translationTarget=-1, translationGeneration=0;
  private Spinner languagePicker;
  private int languageSelection=0;
  private Translator translator;
  private String lastTranscript="";
- private boolean speechLaunching=false;
+
  private SenseHistory history;
  private LinearLayout eventsView;
  private LinearLayout feedbackPanel;
@@ -193,7 +196,12 @@ public final class SenseActivity extends ComponentActivity {
   }else{
    attachConversationStage();
    // Let Android release the previous microphone owner before acquiring it here.
-   main.postDelayed(()->{if(!isFinishing()&&getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))toggle(screenMode);},backgroundWasActive?550L:0L);
+   final int launchSession=speechSession;
+   main.postDelayed(()->{
+    if(launchSession==speechSession&&mode==MODE_NONE&&requestedMode==MODE_NONE&&speechCheck==null&&
+       !isFinishing()&&getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
+     toggle(screenMode);
+   },backgroundWasActive?550L:0L);
   }
  }
  private void draw(){
@@ -302,6 +310,8 @@ public final class SenseActivity extends ComponentActivity {
     @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
      int chosen=AuroraLanguageCatalog.validIndex(position);
      if(languageSelection==chosen)return;
+     boolean restart=mode==MODE_SPEECH;
+     if(restart)stopAll(true); // Close the journal in the original language before clearing the text.
      languageSelection=chosen;
      if(translationTarget==chosen){
       translationTarget=AuroraLanguageCatalog.defaultDestination(chosen);
@@ -311,11 +321,11 @@ public final class SenseActivity extends ComponentActivity {
      getPreferences(MODE_PRIVATE).edit().putInt("sense_language",chosen).apply();
      invalidateTranslation();
      manualTranslationRequested=false;
-     lastTranscript="";partialTranscript="";
+     lastTranscript="";transcript.clear();
      if(result!=null)result.setText("Esperando nueva conversación…");
      if(translationResult!=null)translationResult.setText("Traducción disponible cuando la solicites.");
      if(translationOriginal!=null)translationOriginal.setText(selectedLanguageName(languageSelection)+" → "+selectedLanguageName(translationTarget));
-     if(mode==MODE_SPEECH){stopAll(true);toggle(MODE_SPEECH);}
+     if(restart)toggle(MODE_SPEECH);
     }
    });
   }
@@ -538,6 +548,13 @@ public final class SenseActivity extends ComponentActivity {
    case "translation":showStagePanel(action,"Traducción a pedido");break;
    case "history":showStagePanel(action,"Historial de esta conversación");break;
    case "diagnostic":showStagePanel(action,"Diagnóstico y pruebas");break;
+   case "speechCheck":
+    if(speechCheck==null){
+     Intent test=speechRequest().putExtra(RecognizerIntent.EXTRA_LANGUAGE,"es-AR");
+     speechCheck=new SpeechCheckDialog(this,test,()->stopAll(true),()->speechCheck=null);
+     speechCheck.show();
+    }
+    break;
   }
  }
  private void attachSoundStage(){
@@ -577,6 +594,7 @@ public final class SenseActivity extends ComponentActivity {
   if(legacySpectrum&&wideSpectrum!=null)wideSpectrum.setListening(stageMotionEnabled&&soundRunning);
  }
  @Override protected void onPause(){
+  if(speechCheck!=null)speechCheck.close();
   soundScreenVisible=false;
   if(soundStage!=null)soundStage.clearSpectrum();
   if(legacySpectrum&&wideSpectrum!=null)wideSpectrum.setListening(false);
@@ -848,7 +866,10 @@ public final class SenseActivity extends ComponentActivity {
   invalidateTranslation(); // New session must not inherit pending translations.
   if(screenMode==MODE_SPEECH){
    manualTranslationRequested=false;
-   lastTranscript="";partialTranscript="";
+   speechFinalResults=0;speechPartialResults=0;recoveredDrafts=0;
+   speechWatchdogRestarts=0;lastSpeechError=-1;
+   speechTiming.reset();
+   lastTranscript="";transcript.clear();
    if(result!=null)result.setText("Escuchando… Esperando la primera frase.");
    if(translationResult!=null)translationResult.setText("Esperando una frase para traducir…");
    if(translationOriginal!=null)
@@ -961,6 +982,10 @@ public final class SenseActivity extends ComponentActivity {
    capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)).append("\n");
   report.append("Motor de voz Android disponible: ")
    .append(SpeechRecognizer.isRecognitionAvailable(this)).append("\n");
+  if(screenMode==MODE_SPEECH){
+   report.append("Idioma solicitado: ").append(recognizedLanguage()).append("\n");
+   report.append("Frases sin confirmación final: ").append(recoveredDrafts).append("\n");
+  }
   report.append(speechTiming.report()).append("\n");
   report.append("Frases completas recibidas: ").append(speechFinalResults).append("\n");
   report.append("Frases parciales recibidas: ").append(speechPartialResults).append("\n");
@@ -983,7 +1008,7 @@ public final class SenseActivity extends ComponentActivity {
   }
  }
  private void toggle(int next){
-  if(next!=screenMode)return;
+  if(next!=screenMode||speechCheck!=null)return;
   if(mode==next){stopAll(true);return;}
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
    requestedMode=next;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},MIC_REQUEST);return;
@@ -1007,13 +1032,14 @@ public final class SenseActivity extends ComponentActivity {
   return AuroraLanguageCatalog.speechTag(languageSelection);
  }
  private void keepUnconfirmedPartial(){
-  if(!partialTranscript.isEmpty()&&!partialTranscript.equals(lastTranscript))
-   recordEvent("PARCIAL · "+partialTranscript);
-  partialTranscript="";
+  String entry=transcript.interrupt();
+  if(entry.isEmpty())return;
+  recoveredDrafts++;
+  recordEvent(entry);
+  result.setText(transcript.display());
  }
- private void saveTranscript(String phrase){
-  lastTranscript=phrase;partialTranscript="";
-
+ private static ArrayList<String> recognitionResults(Bundle data){
+  return data==null?null:data.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
  }
  private String targetLanguage(int selected){
   return AuroraLanguageCatalog.translationTag(selected);
@@ -1055,8 +1081,7 @@ public final class SenseActivity extends ComponentActivity {
    }).show();
  }
  private void translateLast(){
-  String phrase=lastTranscript.trim();
-  if(phrase.isEmpty())phrase=partialTranscript.trim();
+  String phrase=transcript.latest();
   if(phrase.isEmpty()){
    translationMessage("Todavía no reconocí ninguna frase. También podés probar un texto escrito en herramientas.");
    return;
@@ -1104,7 +1129,7 @@ public final class SenseActivity extends ComponentActivity {
    return;
   }
   newestTranslationId=item.id;
-  translationOriginal.setText((automatic?"ÚLTIMA FRASE RECONOCIDA":"PRUEBA ESCRITA")+
+  translationOriginal.setText((automatic?(transcript.provisional()?"FRASE PARCIAL":"ÚLTIMA FRASE RECONOCIDA"):"PRUEBA ESCRITA")+
    " · "+selectedLanguageName(languageSelection)+" → "+selectedLanguageName(translationTarget));
   translationResult.setText(translationModelReady?"Esperando turno de traducción…":"Preparando el idioma…");
   translationMessage("Traducción solicitada. Trabajos pendientes: "+translationQueue.size()+".");
@@ -1150,7 +1175,7 @@ public final class SenseActivity extends ComponentActivity {
  }
  private boolean displayTranslation(TranslationWorkQueue.Item task){
   return task.id==newestTranslationId&&(!task.fromMicrophone||
-   (manualTranslationRequested&&task.phrase.equals(lastTranscript)));
+   (manualTranslationRequested&&task.phrase.equals(transcript.latest())));
  }
  private void runQueuedTranslation(int generation,TranslationWorkQueue.Item task,Translator client){
   if(!isCurrentTranslation(generation,task,client))return;
@@ -1190,7 +1215,8 @@ public final class SenseActivity extends ComponentActivity {
      }
      if(displayTranslation(task)){
       translationResult.setText(clean);
-      translationMessage("TRADUCCIÓN LISTA · Se guardó junto al original.");
+      translationMessage(task.fromMicrophone&&transcript.provisional()?
+       "Traducción de texto parcial. Puede cambiar al completar la frase.":"TRADUCCIÓN LISTA");
      }
     }
     translationQueue.complete(task.id);
@@ -1213,6 +1239,17 @@ public final class SenseActivity extends ComponentActivity {
   String compact=original.replace('\n',' ').replace('\r',' ').trim();
   return compact.length()>90?compact.substring(0,90)+"…":compact;
  }
+ private Intent speechRequest(){
+   Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,recognizedLanguage());
+   intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
+   // Advisory to Android's service. Leave room for softer endings and short pauses.
+   intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,1050L);
+   intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,700L);
+   intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
+   return intent;
+ }
  private void startSpeech(){
   if(mode!=MODE_SPEECH||speechInFlight)return;
   OpeningAudio.stop();
@@ -1221,11 +1258,11 @@ public final class SenseActivity extends ComponentActivity {
    stopAll(false);return;
   }
   state.setText("ESCUCHANDO CONVERSACIÓN");
-  if(lastTranscript.isEmpty()&&eventCount==0)result.setText("Hablá a un volumen cómodo cerca del micrófono…");
+  if(transcript.latest().isEmpty()&&eventCount==0)result.setText("Hablá a un volumen cómodo cerca del micrófono…");
   detail.setText("Transcripción activa. Las pausas no interrumpen el historial; el micrófono se detiene al salir.");
   if(!SpeechRecognizer.isRecognitionAvailable(this)){
    state.setText("SIN RECONOCIMIENTO DE VOZ");
-   result.setText("No hay servicio de transcripción en este teléfono.");
+   if(transcript.latest().isEmpty())result.setText("No hay servicio de transcripción en este teléfono.");
    stopAll(false);return;
   }
   try{
@@ -1233,17 +1270,10 @@ public final class SenseActivity extends ComponentActivity {
     boolean local=Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
     recognizer=local?SpeechRecognizer.createOnDeviceSpeechRecognizer(this):SpeechRecognizer.createSpeechRecognizer(this);
     speechTiming.engine(local);
-    bindSpeechListener(recognizer);
    }
    final SpeechRecognizer current=recognizer;
-   Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,recognizedLanguage());
-   intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
-   // Advisory to Android's service. Leave room for softer endings and short pauses.
-   intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,1050L);
-   intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,700L);
-   intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
+   bindSpeechListener(current);
+   Intent intent=speechRequest();
    speechInFlight=true;
    speechTiming.request(SystemClock.elapsedRealtime());
    beginSpeechWatchdog(current);
@@ -1269,9 +1299,10 @@ public final class SenseActivity extends ComponentActivity {
  }
 
  private void bindSpeechListener(final SpeechRecognizer current){
+   final int turn=++speechTurn;
    current.setRecognitionListener(new RecognitionListener(){
     public void onReadyForSpeech(Bundle params){
-     if(mode==MODE_SPEECH&&recognizer==current&&speechInFlight){
+     if(turn==speechTurn&&mode==MODE_SPEECH&&recognizer==current&&speechInFlight){
       long now=SystemClock.elapsedRealtime();
       speechWatchdog.ready(now);
       speechTiming.ready(now);
@@ -1280,20 +1311,21 @@ public final class SenseActivity extends ComponentActivity {
      }
     }
     public void onBeginningOfSpeech(){
-     if(mode==MODE_SPEECH&&recognizer==current&&speechInFlight){
+     if(turn==speechTurn&&mode==MODE_SPEECH&&recognizer==current&&speechInFlight){
       if(cloudMascot!=null)cloudMascot.setSpeaking(true);
       speechWatchdog.speechBegan(SystemClock.elapsedRealtime());
       state.setText("DETECTANDO VOZ");
      }
     }
     public void onRmsChanged(float rms){
+     if(turn!=speechTurn)return;
      if(mode!=MODE_SPEECH||recognizer!=current||!speechInFlight)return;
      speechTiming.rms(rms);
      if(visual!=null)visual.setEnergy(Math.max(0f,Math.min(1f,rms/12f)));
     }
     public void onBufferReceived(byte[] buffer){}
     public void onEndOfSpeech(){
-     if(mode==MODE_SPEECH&&recognizer==current&&speechInFlight){
+     if(turn==speechTurn&&mode==MODE_SPEECH&&recognizer==current&&speechInFlight){
       if(cloudMascot!=null)cloudMascot.setSpeaking(false);
       long now=SystemClock.elapsedRealtime();
       speechWatchdog.speechEnded(now);
@@ -1302,6 +1334,7 @@ public final class SenseActivity extends ComponentActivity {
      }
     }
     public void onError(int error){
+     if(turn!=speechTurn)return;
      if(mode!=MODE_SPEECH||recognizer!=current||!speechInFlight)return;
      lastSpeechError=error;
      if(cloudMascot!=null)cloudMascot.setSpeaking(false);
@@ -1334,17 +1367,19 @@ public final class SenseActivity extends ComponentActivity {
      }
     }
     public void onResults(Bundle data){
+     if(turn!=speechTurn)return;
      if(mode!=MODE_SPEECH||recognizer!=current||!speechInFlight)return;
      speechInFlight=false;
      cancelSpeechWatchdog();
      speechTiming.finalResult(SystemClock.elapsedRealtime());
-     ArrayList<String> matches=data.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-     String phrase=matches!=null&&!matches.isEmpty()?matches.get(0).trim():"";
+     String phrase=transcript.confirm(recognitionResults(data));
      if(!phrase.isEmpty()){
       speechFinalResults++;
       lastSpeechError=-1;
-      result.setText(phrase);saveTranscript(phrase);recordEvent(phrase);
+      lastTranscript=phrase;
       manualTranslationRequested=false;
+      result.setText(transcript.display());
+      recordEvent(phrase);
       if(translationResult!=null)
        translationResult.setText("Tocá TRADUCIR ÚLTIMA FRASE cuando lo necesites.");
       syncWideText();
@@ -1353,25 +1388,26 @@ public final class SenseActivity extends ComponentActivity {
       if(visual!=null){visual.setEnergy(.75f);visual.setDetected(true);}
      }else keepUnconfirmedPartial();
      if(cloudMascot!=null)cloudMascot.setSpeaking(false);
-     state.setText("FRASE RECIBIDA · REANUDANDO");
-     scheduleSpeechRetry(speechRetries.phraseDelay());
+     if(phrase.isEmpty()){
+      state.setText("SIN FRASE FINAL · REANUDANDO");
+      scheduleSpeechRetry(speechRetries.silenceDelay());
+     }else{
+      state.setText("FRASE RECIBIDA · REANUDANDO");
+      scheduleSpeechRetry(speechRetries.phraseDelay());
+     }
     }
     public void onPartialResults(Bundle data){
+     if(turn!=speechTurn)return;
      if(mode!=MODE_SPEECH||recognizer!=current||!speechInFlight)return;
-     ArrayList<String> partial=data.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-     if(partial!=null&&!partial.isEmpty()){
-      speechPartialResults++;
-      partialTranscript=partial.get(0).trim();
-      if(!partialTranscript.isEmpty()){
-         if(cloudMascot!=null)cloudMascot.setSpeaking(true);
-         long now=SystemClock.elapsedRealtime();
-         speechWatchdog.partialResult(now);
-         speechTiming.partial(now);
-       result.setText(partialTranscript);
-       syncWideText();
-         if(translationStatus!=null)translationMessage("Transcripción en vivo. Traducí únicamente cuando quieras.");
-        }
-     }
+     if(!transcript.revise(recognitionResults(data)))return;
+     speechPartialResults++;
+     manualTranslationRequested=false;
+     if(cloudMascot!=null)cloudMascot.setSpeaking(true);
+     long now=SystemClock.elapsedRealtime();
+     speechWatchdog.partialResult(now);
+     speechTiming.partial(now);
+     result.setText(transcript.display());
+     translationMessage("Texto provisional. Traducí únicamente cuando quieras.");
     }
     public void onEvent(int event,Bundle params){}
    });
@@ -1683,6 +1719,7 @@ public final class SenseActivity extends ComponentActivity {
  }
  @Override protected void onStop(){
   soundScreenVisible=false;
+  if(speechCheck!=null)speechCheck.close();
   if(soundStage!=null)getContentResolver().unregisterContentObserver(stageMotionSettings);
   stopAll(true);super.onStop();
  }
