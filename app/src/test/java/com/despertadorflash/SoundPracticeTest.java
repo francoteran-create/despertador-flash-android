@@ -125,6 +125,31 @@ public class SoundPracticeTest {
         assertTrue(new SoundCheck(SoundCheck.Target.BARK).observe(Map.of("Bark",.81f),0,false));
     }
 
+    @Test public void earlierGenericConfirmationKeepsTheExistingFamilyCooldown() {
+        SoundCheck trial = new SoundCheck(SoundCheck.Target.BARK);
+        assertFalse(trial.observe(Map.of("Dog", .94f), 0, false));
+        assertFalse(trial.observe(Map.of("Dog", .94f), 480, false));
+        assertEquals("POSIBLE PERRO", trial.other());
+        assertFalse(trial.partial());
+        assertFalse(trial.observe(Map.of("Bark", .41f), 960, false));
+        assertTrue(trial.partial());
+        assertFalse(trial.observe(Map.of("Bark", .5f), 1440, false));
+    }
+
+    @Test public void barkMatchIsIndependentOfModelLabelOrder() {
+        for (boolean dogFirst : new boolean[]{true, false}) {
+            SoundCheck trial = new SoundCheck(SoundCheck.Target.BARK);
+            Map<String, Float> frame = new java.util.LinkedHashMap<>();
+            if (dogFirst) frame.put("Dog", .80f);
+            frame.put("Bow-wow", .50f);
+            frame.put("Dog", .80f);
+            assertFalse(trial.observe(frame, 0, false));
+            frame.put("Dog", .94f);
+            frame.put("Bow-wow", .67f);
+            assertTrue(trial.observe(frame, 480, false));
+        }
+    }
+
     @Test public void windAndInstrumentsCannotTriggerAPhoneNotification() {
         SoundCheck phone = new SoundCheck(SoundCheck.Target.PHONE);
         assertFalse(phone.observe(Map.of("Wind noise (microphone)", .33203125f), 0, false));
