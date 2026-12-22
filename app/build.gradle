@@ -17,7 +17,12 @@ def deliverySigning = [
  alias: System.getenv("BIM_BAM_KEY_ALIAS"),
  keyPassword: System.getenv("BIM_BAM_KEY_PASSWORD")
 ]
-def useDeliverySigning = inActions || privateAudioDir != null || deliverySigning.values().any { it }
+// El chequeo aislado usa otro paquete y nunca admite la pista ni la firma privadas.
+def validationOnly = providers.gradleProperty("validationOnly").orNull == "true"
+if (validationOnly && (privateAudioDir != null || deliverySigning.values().any { it })) {
+ throw new GradleException("No se admiten claves de distribución ni audio privado en la verificación.")
+}
+def useDeliverySigning = (inActions && !validationOnly) || privateAudioDir != null || deliverySigning.values().any { it }
 if (useDeliverySigning && (!deliverySigning.values().every { it } || !file(deliverySigning.file).isFile())) {
  throw new GradleException("La entrega de BIM BAM requiere el almacén de claves aprobado.")
 }
@@ -87,7 +92,7 @@ android {
  }
  buildTypes {
   debug {
-   applicationIdSuffix '.beta427'
+   applicationIdSuffix = validationOnly ? '.beta427.validation' : '.beta427'
    if (useDeliverySigning) signingConfig signingConfigs.distribution
    if (providers.gradleProperty("slimR8Trial").orElse("false").get().toBoolean()) {
     minifyEnabled true
