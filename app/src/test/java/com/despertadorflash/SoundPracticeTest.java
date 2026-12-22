@@ -125,6 +125,33 @@ public class SoundPracticeTest {
         assertTrue(new SoundCheck(SoundCheck.Target.BARK).observe(Map.of("Bark",.81f),0,false));
     }
 
+    @Test public void windAndInstrumentsCannotTriggerAPhoneNotification() {
+        SoundCheck phone = new SoundCheck(SoundCheck.Target.PHONE);
+        assertFalse(phone.observe(Map.of("Wind noise (microphone)", .33203125f), 0, false));
+        assertFalse(phone.observe(Map.of("Wind noise (microphone)", .33203125f), 3840, false));
+        for (String name : new String[]{"Saxophone", "Vibraphone", "Marimba, xylophone"}) {
+            assertEquals("POSIBLE MÚSICA", SoundLabelsEs.auditedName(name));
+            assertFalse(phone.observe(Map.of(name, .99f), 3840 + name.length() * 480L, false));
+        }
+        assertFalse(phone.partial());
+        assertEquals("POSIBLE VIENTO", SoundLabelsEs.auditedName("Wind noise (microphone)"));
+        for (String name : new String[]{"Telephone", "Telephone bell ringing", "Ringtone",
+                "Telephone dialing, DTMF", "Dial tone", "Busy signal", "Phone"}) {
+            assertEquals("POSIBLE TELÉFONO", SoundLabelsEs.auditedName(name));
+        }
+        assertTrue(phone.observe(Map.of("Telephone bell ringing", .97f), 20000, false));
+    }
+
+    @Test public void unrelatedAppliancesCannotBecomeBirdsOrDoorKnocks() {
+        assertEquals("POSIBLE MÁQUINA", SoundLabelsEs.auditedName("Microwave oven"));
+        assertEquals("POSIBLE MÁQUINA", SoundLabelsEs.auditedName("Jackhammer"));
+        assertEquals("POSIBLE ESTALLIDO", SoundLabelsEs.auditedName("Fireworks"));
+        assertEquals("POSIBLE ESTALLIDO", SoundLabelsEs.auditedName("Artillery fire"));
+        assertEquals("POSIBLE ESTALLIDO", SoundLabelsEs.auditedName("Machine gun"));
+        assertEquals("POSIBLES AVES", SoundLabelsEs.auditedName("Crow"));
+        assertEquals("POSIBLES GOLPES O IMPACTOS", SoundLabelsEs.auditedName("Knock"));
+    }
+
     @Test public void quickChecksSeparateImpactsClapsPhonesAndCrying() {
         SoundCheck clap = new SoundCheck(SoundCheck.Target.CLAP);
         assertFalse(clap.observe(Map.of("Knock",.95f),0,true));

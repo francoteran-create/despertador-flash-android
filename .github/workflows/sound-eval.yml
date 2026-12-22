@@ -1,0 +1,50 @@
+name: Medir la prueba rápida con audio de evaluación
+on:
+  workflow_dispatch:
+  push:
+    branches: ['bim-bam-4.64-validacion']
+    paths:
+      - '.github/workflows/sound-eval.yml'
+      - 'scripts/sound_audit/evaluate_fsd_quick.py'
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Preparar el intérprete y el mismo modelo que usa la aplicación
+        run: |
+          python -m pip install 'numpy==1.26.4' 'scipy==1.13.1' 'ai-edge-litert==1.4.0'
+          curl -fsSL --retry 2 https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite -o "$RUNNER_TEMP/yamnet.tflite"
+      - name: Obtener únicamente la partición de evaluación FSD50K de Fonseca et al.
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir fsd && cd fsd
+          for part in ground_truth.zip metadata.zip eval_audio.z01 eval_audio.zip; do
+            curl -fsSL --max-time 420 --retry 1 "https://zenodo.org/records/4060432/files/FSD50K.$part?download=1" -o "FSD50K.$part" &
+            jobs_list+=("$!")
+          done
+          for job in "${jobs_list[@]}"; do wait "$job"; done
+          md5sum -c <<'DIGESTS'
+          ca27382c195e37d2269c4c866dd73485  FSD50K.ground_truth.zip
+          b9ea0c829a411c1d42adb9da539ed237  FSD50K.metadata.zip
+          3090670eaeecc013ca1ff84fe4442aeb  FSD50K.eval_audio.z01
+          6fa47636c3a3ad5c7dfeba99f2637982  FSD50K.eval_audio.zip
+          DIGESTS
+          unzip -q FSD50K.ground_truth.zip FSD50K.ground_truth/eval.csv
+          unzip -q FSD50K.metadata.zip FSD50K.metadata/eval_clips_info_FSD50K.json
+          7z x -bd -bso0 FSD50K.eval_audio.zip
+      - name: Medir sin guardar ni distribuir grabaciones
+        run: python scripts/sound_audit/evaluate_fsd_quick.py "$RUNNER_TEMP/fsd" "$RUNNER_TEMP/yamnet.tflite"
