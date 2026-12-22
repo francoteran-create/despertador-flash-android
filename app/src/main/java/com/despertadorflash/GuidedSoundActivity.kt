@@ -31,6 +31,7 @@ import org.json.JSONObject
 
 class GuidedSoundActivity : ComponentActivity() {
     companion object {
+        const val EXTRA_EXERCISE = "guided_sound_exercise"
         const val EXTRA_PROFILE = "guided_sound_profile"
     }
 
@@ -69,6 +70,9 @@ class GuidedSoundActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (editingProfile == null) {
+            intent.getStringExtra(EXTRA_EXERCISE)?.takeIf(exercises::containsKey)?.let(::choose)
+        }
         editingProfile?.let { name ->
             title = name
             exercise = load(title).exercise

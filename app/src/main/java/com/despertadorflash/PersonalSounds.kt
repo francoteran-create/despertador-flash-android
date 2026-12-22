@@ -111,7 +111,8 @@ internal class PersonalSoundLive(context: Context) {
         while (spectra.firstOrNull()?.let { timestamp - it.first > 3500 } == true) spectra.removeFirst()
         while (transients.firstOrNull()?.let { timestamp - it > 3500 } == true) transients.removeFirst()
         while (attacks.firstOrNull()?.let { timestamp - it.first > 3500 } == true) attacks.removeFirst()
-        if (SoundTransient.present(pcm)) transients.addLast(timestamp)
+        val peak = SoundPeak.offsetMs(pcm)
+        if (peak >= 0) transients.addLast(timestamp + peak)
         val learned = profiles.read()
         if (learned.isEmpty()) { previous = null; return }
         if (learned.any { it.attacks.isNotEmpty() }) {
@@ -161,7 +162,7 @@ internal class PersonalSoundLive(context: Context) {
     }
 
     @Synchronized fun hasTransient(timestamp: Long): Boolean =
-        timestamp >= 0 && transients.any { it < timestamp + 975 && it + 500 > timestamp }
+        transients.any { SoundPeak.inside(timestamp, it) }
 
     @Synchronized fun resetEvidence() {
         transients.clear()
