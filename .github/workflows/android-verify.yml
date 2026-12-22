@@ -2,9 +2,14 @@ name: Verificar BIM BAM Android
 on:
   push:
     branches: ['bim-bam-4.64-validacion']
+    paths-ignore:
+      - '.github/workflows/android-ui.yml'
+      - '.github/workflows/sound-eval.yml'
+      - 'docs/**'
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: verificar-bim-bam-${{ github.ref }}
   cancel-in-progress: false
@@ -79,15 +84,22 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-      - name: Descargar nuevamente el ZIP de prueba
+      - name: Volver a descargar por ID y verificar el ZIP
         if: steps.preview.outcome == 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: BIM-BAM-Prueba-4.64-109-ARM64
-          path: build/downloaded/
-      - name: Verificar integridad de los dos archivos descargados
-        if: steps.preview.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.preview.outputs.artifact-id }}
+          SHA256: ${{ steps.preview.outputs.artifact-digest }}
         run: |
+          set -euo pipefail
+          for delay in 2 5 10 20 40; do
+            sleep "$delay"
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > build/downloaded.zip; then
+              break
+            fi
+          done
+          echo "$SHA256  build/downloaded.zip" | sha256sum --check
+          unzip -q build/downloaded.zip -d build/downloaded
           cd build/downloaded
           test "$(find . -type f | wc -l)" = 2
           sha256sum --check "$RUNNER_TEMP/validation.sha256"
