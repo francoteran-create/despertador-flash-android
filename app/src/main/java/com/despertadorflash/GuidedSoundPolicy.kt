@@ -10,6 +10,8 @@ internal object GuidedSoundPolicy {
     val exercises: Map<String, String> = linkedMapOf(
         "Golpes en la puerta" to "GOLPEÁ AHORA",
         "Mi timbre" to "HACÉ SONAR EL TIMBRE",
+        "Aplausos" to "APLAUDÍ VARIAS VECES",
+        "Llanto" to "USÁ UNA GRABACIÓN DE LLANTO",
         "Perro" to "CAPTURÁ EL LADRIDO",
         "Gato" to "CAPTURÁ EL MAULLIDO",
         "Bocina" to "HACÉ SONAR LA BOCINA",

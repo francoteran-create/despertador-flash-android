@@ -15,6 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +43,8 @@ class PersonalSoundsActivity : ComponentActivity() {
     @Volatile private var capturing = false
     @Volatile private var recorder: AudioRecord? = null
     private var practice = false
+    private var exerciseSuggestion by mutableStateOf<String?>(null)
+    private var quickTarget by mutableStateOf<SoundCheck.Target?>(null)
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) startCapture() else status = "Autorizá el micrófono para grabar o practicar."
@@ -81,18 +86,20 @@ class PersonalSoundsActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun requestCapture(test: Boolean) {
+    private fun requestCapture(test: Boolean, quick: SoundCheck.Target? = null) {
         if (busy) return
+        exerciseSuggestion = null
         practice = test
+        quickTarget = quick
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startCapture()
         else microphone.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     private fun startCapture() {
         if (busy || isFinishing) return
-        val target = selected
-        if (practice && target != null) {
-            startPractice(target)
+        val target = quickTarget?.title ?: selected
+        if (practice) {
+            if (target != null) startPractice(target)
             return
         }
         OpeningAudio.stop()
@@ -166,13 +173,18 @@ class PersonalSoundsActivity : ComponentActivity() {
         capturing = true
         status = "Abriendo micrófono…"
         val personal = PersonalSoundLive(this)
-        val match = java.util.concurrent.atomic.AtomicReference<PersonalSoundHit>()
-        val heard = java.util.concurrent.atomic.AtomicBoolean()
-        val evidence = java.util.concurrent.atomic.AtomicReference<String>()
+        val trial = SoundPractice()
+        val quick = quickTarget?.let { SoundCheck(it) }
         val error = java.util.concurrent.atomic.AtomicBoolean()
-        diagnosis = "Esperando la primera lectura PCM."
-        vibrationDiagnosis = ""
+        val finished = java.util.concurrent.CountDownLatch(1)
+        val confirmed = java.util.concurrent.atomic.AtomicBoolean()
+        var best: PersonalSoundHit? = null
+        var evidence = ""
+        var lost = 0L
         var format = ""
+        var open = true
+        diagnosis = ""
+        vibrationDiagnosis = ""
         lifecycleScope.launch {
             val completed = withContext(Dispatchers.IO) {
                 runCatching {
@@ -181,54 +193,115 @@ class PersonalSoundsActivity : ComponentActivity() {
                         recorder = input
                         try {
                             if (!capturing) return@use
-                            input.startRecording()
-                            check(input.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-                            format = "Micrófono: ${input.sampleRate} Hz → 16.000 Hz"
-                            runOnUiThread { if (capturing) status = "Escuchando… Hacé sonar «$target»." }
+                            format = "Micrófono de ${input.sampleRate} Hz a 16.000 Hz"
                             FastSoundCapture(this@PersonalSoundsActivity, input.sampleRate, personal,
                                 { frame, _ ->
-                                    val hit = personal.forWindow(frame.timestampMs, frame.embedding)
-                                    if (hit != null) {
-                                        val previous = match.get()
-                                        if (previous?.confirmed != true || (hit.confirmed && hit.sound.name == target)) {
-                                            match.set(hit)
-                                            evidence.set(personal.diagnostic)
+                                    val hit = if (quick == null) personal.forWindow(frame.timestampMs, frame.embedding) else null
+                                    synchronized(trial) {
+                                        if (open && capturing) {
+                                            trial.frame(frame.timestampMs)
+                                            if (quick != null) {
+                                                confirmed.set(quick.observe(frame.scores, frame.timestampMs,
+                                                    personal.hasTransient(frame.timestampMs)))
+                                            } else if (hit != null && betterHit(hit, best, target)) {
+                                                best = hit
+                                                evidence = personal.diagnostic
+                                                confirmed.set(hit.confirmed && hit.sound.name == target)
+                                            }
+                                            if (confirmed.get() || trial.covered()) finished.countDown()
                                         }
                                     }
-                                }, { error.set(true) }, { reading, _ ->
-                                    if (reading.db >= -48 && heard.compareAndSet(false, true)) {
-                                        runOnUiThread { if (capturing) status = "Sonido detectado. Buscando coincidencia…" }
+                                }, { error.set(true); finished.countDown() }, { _, _ -> },
+                                { pcm, at ->
+                                    val level = SoundLabLevel.measure(pcm)
+                                    trial.block(at, level.rmsDb, level.clipped * 100 > level.samples)
+                                }).use { capture ->
+                                input.startRecording()
+                                check(input.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                                val start = SystemClock.elapsedRealtime()
+                                var displayed = -1
+                                while (capturing && !confirmed.get() && !error.get()) {
+                                    val elapsed = SystemClock.elapsedRealtime() - start
+                                    if (elapsed >= SoundPractice.CAPTURE_MS || trial.covered()) break
+                                    val left = ((SoundPractice.ACTION_MS - elapsed + 999) / 1000).toInt()
+                                    if (left != displayed) {
+                                        displayed = left
+                                        runOnUiThread {
+                                            if (capturing) status = if (left > 0)
+                                                when (quickTarget) {
+                                                    SoundCheck.Target.CRY -> "Usá una grabación de llanto. Quedan $left s."
+                                                    SoundCheck.Target.CLAP -> "Aplaudí varias veces. Quedan $left s."
+                                                    else -> "Hacé sonar «$target». Quedan $left s."
+                                                }
+                                            else "Terminando la escucha…"
+                                        }
                                     }
-                                }, { _, _ -> }).use { capture ->
-                                val ending = SystemClock.elapsedRealtime() + 8000L
-                                while (capturing && !(match.get()?.let { it.confirmed && it.sound.name == target } ?: false) &&
-                                    !error.get() && SystemClock.elapsedRealtime() < ending && capture.read(input) > 0) {
-                                    // Capture, feedback and inference advance independently.
+                                    check(capture.read(input) > 0)
                                 }
+                                input.stop()
+                                lost = capture.droppedChunks
+                                // The queue may still contain the last sound. Never read more PCM while waiting.
+                                val deadline = SystemClock.elapsedRealtime() + SoundPractice.DRAIN_MS
+                                while (capturing && SystemClock.elapsedRealtime() < deadline &&
+                                    !finished.await(50, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                                    // Check cancellation even if the model never calls back.
+                                }
+                                synchronized(trial) { open = false }
                             }
                         } finally { recorder = null }
                     }
                 }.isSuccess
             }
-            val hit = match.get()
-            diagnosis = if (!completed) "Falló la apertura o lectura PCM. ${format.ifBlank { "Micrófono sin inicializar." }}"
-                else "$format · ${if (heard.get()) "señal audible" else "sin nivel claro"} · ${evidence.get() ?: personal.diagnostic}" +
-                    if (error.get()) " · error del motor acústico" else ""
+            val hit = synchronized(trial) { open = false; best }
+            val result = trial.result(!capturing, !completed || error.get(), lost,
+                confirmed.get() || hit?.confirmed == true || quick?.other() != null,
+                confirmed.get(), hit != null || quick?.partial() == true)
             capturing = false
             busy = false
-            status = when {
-                !completed || error.get() -> "No se pudo completar la prueba. Revisá el micrófono."
-                hit?.confirmed == true && hit.sound.name == target -> "Coincidencia con «$target»."
-                hit?.confirmed == true -> "Sonido detectado. Coincidió con «${hit.sound.name}»."
-                hit != null -> "Hipótesis: «${hit.sound.name}». Faltó evidencia para confirmar."
-                heard.get() -> "Sonido detectado, sin coincidencia confiable."
-                else -> "No se detectó un sonido claro."
+            if (quick != null) {
+                evidence = "Mayor puntaje para «$target» ${quick.bestScore()}/100. No es una probabilidad."
             }
-            if (hit?.confirmed == true && hit.sound.name == target &&
+            diagnosis = listOf(format, trial.summary(), "Fragmentos perdidos $lost", evidence)
+                .filter { it.isNotBlank() }.joinToString("\n")
+            status = when (result) {
+                SoundPractice.Result.CANCELLED -> "Prueba cancelada."
+                SoundPractice.Result.ERROR -> "Falló el micrófono o el detector. Cerrá otras apps de audio y reintentá."
+                SoundPractice.Result.INCOMPLETE -> "La prueba quedó incompleta. Esperá un momento y volvé a probar."
+                SoundPractice.Result.MATCH -> if (quick == null) "Reconocí «$target»."
+                    else "Coincidencia con «$target». Prueba sin avisos ni registro."
+                SoundPractice.Result.OTHER -> "Buscaba «$target». Detecté «${hit?.sound?.name ?: quick?.other()}»."
+                SoundPractice.Result.QUIET -> "Se escuchó muy bajo. Acercá el teléfono al sonido y probá de nuevo."
+                SoundPractice.Result.CLIPPED -> "El audio se saturó. Alejá el teléfono o bajá el volumen."
+                SoundPractice.Result.PARTIAL -> "Se parece a «${hit?.sound?.name ?: target}». Faltó confirmación. Probá una vez más."
+                SoundPractice.Result.UNKNOWN -> if (quick == null)
+                    "Hubo sonido, pero no coincidió. Usá «Mejorar este sonido» desde esta distancia."
+                else "Se escuchó algo, pero no reconocí «$target». Probá con menos ruido de fondo."
+                else -> "Prueba incompleta."
+            }
+            if (quick != null && result in setOf(SoundPractice.Result.UNKNOWN,
+                    SoundPractice.Result.PARTIAL, SoundPractice.Result.OTHER)) {
+                exerciseSuggestion = when (quickTarget) {
+                    SoundCheck.Target.BELL -> "Mi timbre"
+                    SoundCheck.Target.IMPACT -> "Golpes en la puerta"
+                    SoundCheck.Target.CLAP -> "Aplausos"
+                    SoundCheck.Target.BARK -> "Perro"
+                    SoundCheck.Target.CRY -> "Llanto"
+                    SoundCheck.Target.PHONE -> "Mi teléfono"
+                    null -> null
+                }
+            }
+            if (result == SoundPractice.Result.MATCH && hit != null &&
                 lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                 previewVibration(hit.sound, hit.sound.flash)
             }
         }
+    }
+
+    private fun betterHit(hit: PersonalSoundHit, prior: PersonalSoundHit?, target: String): Boolean {
+        if (prior == null) return true
+        if (hit.confirmed != prior.confirmed) return hit.confirmed
+        if ((hit.sound.name == target) != (prior.sound.name == target)) return hit.sound.name == target
+        return hit.score > prior.score
     }
 
     private fun previewVibration(profile: LearnedSound, flash: Boolean = false) {
@@ -279,15 +352,37 @@ class PersonalSoundsActivity : ComponentActivity() {
         val current = profiles.firstOrNull { it.name == selected }
         val scroll = rememberScrollState()
         val scope = rememberCoroutineScope()
+        var chooseSound by remember { mutableStateOf(false) }
         var showDiagnosis by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
             NeonHeader("Mis sonidos", ::finish)
             Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (current != null) {
-                    Button(onClick = { requestCapture(true) }, enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("PROBAR SONIDO") }
+                if (busy && practice && quickTarget != null) {
+                    Button(onClick = ::stopCapture, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        Text("DETENER PRUEBA")
+                    }
+                } else if (!busy) {
+                    OutlinedButton(onClick = { chooseSound = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        Text("PRUEBA RÁPIDA DEL ENTORNO")
+                    }
                 }
-                if (status.isNotBlank()) Text(status)
+                if (current != null && !(busy && quickTarget != null)) {
+                    Button(onClick = { if (busy) stopCapture() else requestCapture(true) }, enabled = !busy || practice,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(if (busy && practice) "DETENER PRUEBA" else "PROBAR SONIDO") }
+                }
+                if (status.isNotBlank()) Text(status, modifier = Modifier.semantics {
+                    if (!busy) liveRegion = LiveRegionMode.Polite
+                })
+                exerciseSuggestion?.let { exercise ->
+                    OutlinedButton(onClick = {
+                        exerciseSuggestion = null
+                        startActivity(Intent(this@PersonalSoundsActivity, GuidedSoundActivity::class.java)
+                            .putExtra(GuidedSoundActivity.EXTRA_EXERCISE, exercise))
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Entrenar «$exercise» con muestras nuevas")
+                    }
+                }
                 if (vibrationDiagnosis.isNotBlank()) Text(vibrationDiagnosis)
                 TextButton(onClick = { showDiagnosis = !showDiagnosis },
                     modifier = Modifier.heightIn(min = 48.dp)) { Text("DIAGNÓSTICO DE SONIDO") }
@@ -303,7 +398,7 @@ class PersonalSoundsActivity : ComponentActivity() {
                 Text("Solo se guardan características acústicas en este teléfono.")
                 OutlinedButton(onClick = { startActivity(Intent(this@PersonalSoundsActivity, GuidedSoundActivity::class.java)) },
                     enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("ENTRENAMIENTO GUIADO") }
-                Button(onClick = { if (busy) stopCapture() else requestCapture(false) }, modifier = Modifier.fillMaxWidth()) {
+                if (!busy || !practice) Button(onClick = { if (busy) stopCapture() else requestCapture(false) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(if (busy) "DETENER" else "GRABAR SONIDO")
                 }
                 OutlinedTextField(name, { name = it.take(60) }, enabled = !busy, singleLine = true,
@@ -343,11 +438,12 @@ class PersonalSoundsActivity : ComponentActivity() {
                     TextButton(onClick = { remove = current.name }, enabled = !busy) { Text("Eliminar sonido") }
                 }
                 Text("Sonidos guardados", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = { selected = null; name = ""; sample = null; status = "" }, enabled = !busy) {
+                TextButton(onClick = { exerciseSuggestion = null; selected = null; name = ""; sample = null; status = "" }, enabled = !busy) {
                     Text("Nuevo sonido")
                 }
                 profiles.forEach { profile ->
                     OutlinedButton(onClick = {
+                        exerciseSuggestion = null
                         selected = profile.name
                         name = profile.name
                         sample = null
@@ -361,11 +457,27 @@ class PersonalSoundsActivity : ComponentActivity() {
             }
             SoundApproximationNotice(Modifier.padding(vertical = 8.dp))
         }
+        if (chooseSound) {
+            AlertDialog(onDismissRequest = { chooseSound = false },
+                title = { Text("¿Qué querés probar?") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text("Elegí un sonido y hacelo al empezar la cuenta. Sensibilidad media. La prueba no activa avisos ni guarda audio.")
+                        SoundCheck.Target.values().forEach { kind ->
+                            OutlinedButton(onClick = {
+                                chooseSound = false
+                                requestCapture(true, kind)
+                            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(kind.title) }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { chooseSound = false }) { Text("Cancelar") } })
+        }
         remove?.let { label ->
             AlertDialog(onDismissRequest = { remove = null }, title = { Text("¿Eliminar «$label»?") },
                 confirmButton = { TextButton(onClick = {
                     edit { old -> old.filterNot { it.name == label } }
-                    selected = null; name = ""; sample = null; remove = null
+                    exerciseSuggestion = null; selected = null; name = ""; sample = null; remove = null
                 }) { Text("Eliminar") } },
                 dismissButton = { TextButton(onClick = { remove = null }) { Text("Cancelar") } })
         }

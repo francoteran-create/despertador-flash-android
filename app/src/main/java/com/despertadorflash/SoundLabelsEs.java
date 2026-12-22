@@ -57,7 +57,20 @@ public final class SoundLabelsEs {
  /** Narrow known substring collisions using the raw AudioSet category names. */
  public static String auditedName(String raw){
   if(raw==null)return null;
-  switch(raw.toLowerCase(Locale.ROOT)){
+  switch(raw.trim().toLowerCase(Locale.ROOT)){
+   // Match actual AudioSet names before the older substring rules.
+   case "train":case "train whistle":case "train horn":case "railroad car, train wagon":
+   case "train wheels squealing":case "subway, metro, underground":return "POSIBLE TREN";
+   case "bellow":return "POSIBLES GRITOS";
+   case "belly laugh":case "snicker":return "POSIBLES RISAS";
+   case "crowd":case "chirp tone":return null;
+   case "busy signal":case "dial tone":return "POSIBLE TELÉFONO";
+   case "power windows, electric windows":case "motorboat, speedboat":return "POSIBLE VEHÍCULO";
+   case "wind instrument, woodwind instrument":case "keyboard (musical)":
+   case "tubular bells":return "POSIBLE MÚSICA";
+   case "chainsaw":return "POSIBLE MÁQUINA";
+   case "ocean":case "waves, surf":case "bathtub (filling or washing)":return "POSIBLE AGUA";
+   case "slap, smack":case "whack, thwack":case "thunk":return "POSIBLES GOLPES O IMPACTOS";
    case "tapping (guitar technique)":return "POSIBLE MÚSICA";
    case "baby laughter":return "POSIBLES RISAS";
    case "microphone":return null;

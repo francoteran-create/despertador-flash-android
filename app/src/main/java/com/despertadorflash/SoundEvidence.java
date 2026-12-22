@@ -39,8 +39,16 @@ public final class SoundEvidence {
   Float knocking=rawScore(rawScores,"Knock");
   Float door=rawScore(rawScores,"Door");
   Float doorSlam=rawScore(rawScores,"Door slam");
+  // YAMNet emits "Slam", not "Door slam". A slam alone can be any impact.
+  Float slam=audited?rawScore(rawScores,"Slam"):null;
+  if(slam!=null&&door!=null&&slam>=.35f&&door>=.30f&&
+     (knocking==null||knocking<door*.5f)){
+   result.put("POSIBLE PORTAZO",Math.min(slam,door));
+   Float general=result.get("POSIBLES GOLPES O IMPACTOS");
+   if(general!=null&&general<=slam*1.05f)result.remove("POSIBLES GOLPES O IMPACTOS");
+  }
   if(knocking!=null&&door!=null&&knocking>=.35f&&door>=.30f
-     &&(doorSlam==null||doorSlam<door*.5f)){
+     &&(doorSlam==null||doorSlam<door*.5f)&&(slam==null||slam<door*.5f)){
    result.put("POSIBLES GOLPES EN UNA PUERTA",Math.min(knocking,door));
    Float general=result.get("POSIBLES GOLPES O IMPACTOS");
    if(general!=null&&general<=knocking*1.05f)

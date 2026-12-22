@@ -74,6 +74,18 @@ public final class SoundEventGate {
    candidate=new Candidate();
    candidates.put(label,candidate);
   }
+  String family=SoundEventFamily.key(label);
+  Long familyPrevious=familyAlertAt.get(family);
+  if((candidate.lastAlertAt>=0&&elapsedMs>=candidate.lastAlertAt&&
+      elapsedMs-candidate.lastAlertAt<COOLDOWN_MS)||
+     (familyPrevious!=null&&elapsedMs>=familyPrevious&&
+      elapsedMs-familyPrevious<COOLDOWN_MS)){
+   // Observations suppressed inside the cooldown are not evidence for
+   // a new alert once that cooldown expires.
+   candidate.hits=0;
+   candidate.firstAt=-1L;
+   return Decision.COOLDOWN;
+  }
   if(candidate.sensitivity!=sensitivity){
    // Do not carry confirmations from a more permissive listening mode.
    candidate.sensitivity=sensitivity;
@@ -109,23 +121,11 @@ public final class SoundEventGate {
   // Generic classes can be mistakenly high-scoring on one short frame.
   // An onset may corroborate an explicit, high-scoring impact class. It never supplies a label.
   int transientThreshold=label.equals("POSIBLE TIMBRE DE PUERTA")?40:78;
-  boolean clearImpact=transientEvidence&&confidence>=transientThreshold&&
+  boolean clearImpact=sensitivity<2&&transientEvidence&&confidence>=transientThreshold&&
    (label.equals("POSIBLES GOLPES O IMPACTOS")||label.equals("POSIBLES GOLPES EN UNA PUERTA")||
     label.equals("POSIBLE PORTAZO")||label.equals("POSIBLE TIMBRE DE PUERTA"));
   if(candidate.hits<2&&!clearImpact&&((sensitivity>=2&&!urgent)||ambiguousGeneric||confidence<immediate))
    return Decision.NEEDS_CONFIRMATION;
-  String family=SoundEventFamily.key(label);
-  Long familyPrevious=familyAlertAt.get(family);
-  if((candidate.lastAlertAt>=0&&elapsedMs>=candidate.lastAlertAt&&
-      elapsedMs-candidate.lastAlertAt<COOLDOWN_MS)||
-     (familyPrevious!=null&&elapsedMs>=familyPrevious&&
-      elapsedMs-familyPrevious<COOLDOWN_MS)){
-   // Observations suppressed inside the cooldown are not evidence for
-   // a new alert once that cooldown expires.
-   candidate.hits=0;
-   candidate.firstAt=-1L;
-   return Decision.COOLDOWN;
-  }
   candidate.lastAlertAt=elapsedMs;
   familyAlertAt.put(family,elapsedMs);
   // Each emitted event consumes its confirmation. A single later observation
