@@ -29,7 +29,7 @@ public final class SoundLabelsEs {
   if(has(s,"siren"))return "POSIBLE SIRENA";
   if(has(s,"smoke detector","fire alarm"))return "POSIBLE ALARMA DE INCENDIO";
   if(has(s,"alarm","buzzer","beep","electronic beep"))return "POSIBLE ALARMA O PITIDO";
-  if(has(s,"telephone","ringtone","phone"))return "POSIBLE TELÉFONO";
+  if(has(s,"telephone","ringtone")||word(s,"phone"))return "POSIBLE TELÉFONO";
   if(has(s,"bell","chime"))return "POSIBLE CAMPANA";
   if(has(s,"footstep","walking","stomp","shuffle"))return "POSIBLES PASOS";
   if(has(s,"glass","shatter","crash"))return "POSIBLE ROTURA O IMPACTO";
@@ -65,6 +65,10 @@ public final class SoundLabelsEs {
    case "belly laugh":case "snicker":return "POSIBLES RISAS";
    case "crowd":case "chirp tone":return null;
    case "busy signal":case "dial tone":return "POSIBLE TELÉFONO";
+   case "wind noise (microphone)":return "POSIBLE VIENTO";
+   case "marimba, xylophone":case "vibraphone":case "saxophone":return "POSIBLE MÚSICA";
+   case "microwave oven":case "jackhammer":return "POSIBLE MÁQUINA";
+   case "machine gun":case "artillery fire":case "fireworks":return "POSIBLE ESTALLIDO";
    case "power windows, electric windows":case "motorboat, speedboat":return "POSIBLE VEHÍCULO";
    case "wind instrument, woodwind instrument":case "keyboard (musical)":
    case "tubular bells":return "POSIBLE MÚSICA";

@@ -17,7 +17,13 @@ def deliverySigning = [
  alias: System.getenv("BIM_BAM_KEY_ALIAS"),
  keyPassword: System.getenv("BIM_BAM_KEY_PASSWORD")
 ]
-def useDeliverySigning = inActions || privateAudioDir != null || deliverySigning.values().any { it }
+// El chequeo aislado usa otro paquete y nunca admite la pista ni la firma privadas.
+def validationOnly = providers.gradleProperty("validationOnly").orNull == "true"
+def validationEmulator = validationOnly && providers.gradleProperty("validationEmulator").orNull == "true"
+if (validationOnly && (privateAudioDir != null || deliverySigning.values().any { it })) {
+ throw new GradleException("No se admiten claves de distribución ni audio privado en la verificación.")
+}
+def useDeliverySigning = (inActions && !validationOnly) || privateAudioDir != null || deliverySigning.values().any { it }
 if (useDeliverySigning && (!deliverySigning.values().every { it } || !file(deliverySigning.file).isFile())) {
  throw new GradleException("La entrega de BIM BAM requiere el almacén de claves aprobado.")
 }
@@ -34,6 +40,9 @@ android {
  namespace 'com.despertadorflash'
  compileSdk 35
  androidResources { noCompress += "task" }
+ if (validationOnly) {
+  packaging { jniLibs { useLegacyPackaging = true } }
+ }
  if (privateAudioDir != null) {
   def directory = file(privateAudioDir)
   if (!new File(directory, "private/opening.mp3").isFile()) {
@@ -57,13 +66,17 @@ android {
   targetSdk 35
   versionCode 108
   versionName '4.63-bim-bam-beta'
-  if (privateAudioDir != null) {
+  if (validationOnly) {
+   versionCode 109
+   versionName '4.64-prueba'
+  }
+  if (privateAudioDir != null || (validationOnly && !validationEmulator)) {
    ndk { abiFilters 'arm64-v8a' }
   }
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   manifestPlaceholders = [brandLauncherIcon: brand.getProperty("launcherIcon")]
   resValue 'string', 'brand_name', brandName
-  resValue 'string', 'app_name', brandName
+  resValue 'string', 'app_name', (validationOnly ? brandName + ' Prueba' : brandName)
   resValue 'string', 'assistant_title', "${brandName} AI"
   resValue 'string', 'assistant_use_signs', "USAR TEXTO EN ${brandName} AI"
   resValue 'string', 'assistant_external_detail', "${brandName} copiará la consulta con un pedido de respuesta en castellano y abrirá ChatGPT en el navegador. Pegala allí y elegí qué información enviás."
@@ -87,7 +100,7 @@ android {
  }
  buildTypes {
   debug {
-   applicationIdSuffix '.beta427'
+   applicationIdSuffix = validationOnly ? '.beta427.validation' : '.beta427'
    if (useDeliverySigning) signingConfig signingConfigs.distribution
    if (providers.gradleProperty("slimR8Trial").orElse("false").get().toBoolean()) {
     minifyEnabled true
@@ -100,9 +113,9 @@ android {
  // Other architectures remain outside the agreed user delivery.
  splits {
   abi {
-   enable privateAudioDir == null
+   enable privateAudioDir == null && (!validationOnly || validationEmulator)
    reset()
-   include 'arm64-v8a'
+   include(validationEmulator ? 'x86_64' : 'arm64-v8a')
    universalApk false
   }
  }

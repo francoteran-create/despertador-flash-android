@@ -1,0 +1,70 @@
+name: Probar interfaz de BIM BAM en Android 10
+on:
+  push:
+    branches: ['bim-bam-4.64-validacion']
+    paths:
+      - 'app/**'
+      - '.github/workflows/android-ui.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: interfaz-bim-bam-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Instalar SDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+          cache-read-only: true
+      - name: Preparar modelo local YAMNet
+        run: |
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 --silent --show-error \
+            https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite \
+            --output app/src/main/assets/yamnet.tflite
+          echo "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf  app/src/main/assets/yamnet.tflite" | sha256sum -c -
+      - name: Preparar modelos visuales locales con hash fijado
+        run: bash scripts/prepare_sign_model.sh
+      - name: Probar las pantallas en Android 10 con un perfil desechable
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager 'platform-tools' 'emulator' 'system-images;android-29;default;x86_64'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --name preview29 --package 'system-images;android-29;default;x86_64' --device pixel_2 <<< no
+          if [[ ! -f "$ANDROID_AVD_HOME/preview29.ini" ]]; then
+            config=$(find "$HOME" "$RUNNER_TEMP" -name preview29.ini -print -quit)
+            test -n "$config"
+            export ANDROID_AVD_HOME="$(dirname "$config")"
+          fi
+          emulator -list-avds | grep -Fx preview29
+          if [[ ! -w /dev/kvm ]]; then sudo chown "$USER" /dev/kvm; fi
+          emulator -avd preview29 -no-window -no-audio -gpu swiftshader -no-boot-anim -no-snapshot -wipe-data > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          export EMULATOR_PID=$!
+          trap 'adb emu kill || true; tail -30 "$RUNNER_TEMP/emulator.log"' EXIT
+          timeout 240 bash -c 'until [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do kill -0 "$EMULATOR_PID" || exit 1; sleep 3; done'
+          adb shell input keyevent 82
+          for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global "$setting" 0
+          done
+          gradle --no-daemon --no-build-cache -PvalidationOnly=true -PvalidationEmulator=true \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.despertadorflash.LipReadingPreviewTest,com.despertadorflash.ConversationStageTest,com.despertadorflash.SoundStageTest \
+            :app:connectedDebugAndroidTest
