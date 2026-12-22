@@ -1,0 +1,59 @@
+name: Prueba rápida con 23 grabaciones CC0
+on:
+  workflow_dispatch:
+  push:
+    branches: ['bim-bam-prueba-sonidos-diagnostico']
+permissions:
+  contents: read
+jobs:
+  replay:
+    timeout-minutes: 8
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Preparar LiteRT y archivos públicos con huellas fijadas
+        run: |
+          set -euo pipefail
+          python -m pip install 'numpy==1.26.4' 'scipy==1.13.1' 'ai-edge-litert==1.4.0' 'imageio-ffmpeg==0.6.0'
+          ffmpeg=$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')
+          mkdir -p build/replay
+          curl -fsSL --retry 3 https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite -o build/replay/yamnet.tflite
+          printf 'path\texpected\n' > build/replay/cases.tsv
+          n=0
+          while IFS=$'\t' read -r target sha url; do
+            [[ $url == https://raw.githubusercontent.com/* ]]
+            n=$((n + 1))
+            curl -fsSL --max-time 45 --retry 2 "$url" -o build/replay/source.mp3
+            echo "$sha  build/replay/source.mp3" | sha256sum --check
+            "$ffmpeg" -nostdin -v error -i build/replay/source.mp3 -t 8 -ac 1 -ar 16000 -c:a pcm_s16le "build/replay/$n.wav"
+            printf '%s.wav\t%s\n' "$n" "$target" >> build/replay/cases.tsv
+          done < <(tail -n +2 scripts/sound_audit/cc0_cases.tsv)
+          test "$n" = 23
+      - name: Comparar la lógica de 109 con la corrección en los mismos audios
+        run: |
+          set -euo pipefail
+          file=app/src/main/java/com/despertadorflash/SoundCheck.java
+          cp "$file" build/replay/current.java
+          git show e53644c345504fec002fba0d6a95dafad6af8c92:"$file" > "$file"
+          python scripts/sound_audit/replay_quick.py build/replay/{yamnet.tflite,cases.tsv} | tee build/replay/before.tsv
+          cp build/replay/current.java "$file"
+          python scripts/sound_audit/replay_quick.py build/replay/{yamnet.tflite,cases.tsv} | tee build/replay/after.tsv
+          python - <<'PY'
+          import csv
+          from collections import Counter
+          for name in ('before', 'after'):
+              with open('build/replay/' + name + '.tsv') as stream:
+                  rows = list(csv.DictReader(stream, delimiter='\t'))
+                  assert len(rows) == 23
+                  print(name, Counter((row['expected'], row['hit']) for row in rows))
+          PY
